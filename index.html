@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Convertible Bond Arbitrage Analyzer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',Arial,sans-serif;background:#0a0e14;color:#e6edf3}
+.header{background:linear-gradient(135deg,#1a1e2e 0%,#0a0e14 100%);padding:22px 28px;border-bottom:1px solid #2d333b}
+.header h1{font-size:21px;font-weight:600;color:#d2a8ff}
+.header p{font-size:12px;color:#8b949e;margin-top:3px}
+.container{max-width:1500px;margin:0 auto;padding:20px}
+.grid{display:grid;grid-template-columns:370px 1fr;gap:20px}
+.panel{background:#161b22;border:1px solid #2d333b;border-radius:8px;padding:18px;margin-bottom:12px}
+.panel h2{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:14px;padding-bottom:6px;border-bottom:1px solid #2d333b}
+.h-purple{color:#d2a8ff} .h-blue{color:#58a6ff} .h-green{color:#3fb950} .h-yellow{color:#d29922} .h-red{color:#f85149}
+.ig{margin-bottom:10px}
+.ig label{display:block;font-size:11px;color:#8b949e;margin-bottom:3px}
+.ig input,.ig select{width:100%;background:#0d1117;border:1px solid #2d333b;border-radius:5px;padding:6px 9px;color:#e6edf3;font-size:13px}
+.ig input:focus{border-color:#d2a8ff;outline:none}
+.r2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.r3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.btn{width:100%;padding:10px;border:none;border-radius:6px;color:#fff;font-size:13px;font-weight:600;cursor:pointer;margin-top:6px;transition:.2s}
+.btn-go{background:#8b5cf6}.btn-go:hover{background:#9d6efa}
+.btn-sec{background:#2d333b;margin-top:4px}.btn-sec:hover{background:#3d444d}
+.sep{border:none;border-top:1px solid #2d333b;margin:12px 0}
+.top-cards{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}
+.tc{background:#161b22;border:1px solid #2d333b;border-radius:8px;padding:14px;text-align:center}
+.tc .tv{font-size:26px;font-weight:700;margin:3px 0}
+.tc .tl{font-size:10px;color:#8b949e;text-transform:uppercase;letter-spacing:.4px}
+.pos{color:#3fb950}.neg{color:#f85149}.neu{color:#d2a8ff}.warn{color:#d29922}.blu{color:#58a6ff}
+.cg{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.cb{background:#161b22;border:1px solid #2d333b;border-radius:8px;padding:14px}
+.cb h3{font-size:12px;color:#8b949e;margin-bottom:10px}
+canvas{max-height:260px}
+.at{width:100%;border-collapse:collapse}
+.at th,.at td{padding:6px 10px;text-align:left;border-bottom:1px solid #21262d;font-size:12px}
+.at th{color:#8b949e;font-weight:600;font-size:10px;text-transform:uppercase}
+.at td.n{text-align:right;font-family:'SF Mono',Consolas,monospace}
+.deal-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr 1fr;gap:6px;padding:5px 0;border-bottom:1px solid #21262d;font-size:11px;align-items:center}
+.deal-row.dh{color:#8b949e;font-weight:600;font-size:10px;text-transform:uppercase;border-bottom:2px solid #2d333b}
+.deal-row input{background:#0d1117;border:1px solid #2d333b;border-radius:4px;padding:4px 6px;color:#e6edf3;font-size:11px;width:100%}
+.add-btn{background:none;border:1px dashed #2d333b;border-radius:5px;padding:6px;color:#8b949e;cursor:pointer;width:100%;margin-top:6px;font-size:11px}
+.add-btn:hover{border-color:#d2a8ff;color:#d2a8ff}
+.tag{display:inline-block;padding:2px 7px;border-radius:10px;font-size:9px;font-weight:600}
+.tag-g{background:rgba(63,185,80,.12);color:#3fb950}
+.tag-r{background:rgba(248,81,73,.12);color:#f85149}
+.footer{text-align:center;padding:14px;color:#3d444d;font-size:10px}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}.top-cards{grid-template-columns:repeat(2,1fr)}.cg{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>Convertible Bond Arbitrage — Performance Analyzer</h1>
+  <p>Model gamma P&L, carry, vol cheapness, credit, and book-level optimization</p>
+</div>
+<div class="container">
+<div class="grid">
+
+<!-- LEFT -->
+<div>
+  <div class="panel">
+    <h2 class="h-purple">Market Regime</h2>
+    <div class="r2">
+      <div class="ig"><label>Realized Vol (%)</label><input type="number" id="realVol" value="22" step="1"></div>
+      <div class="ig"><label>Implied Vol in Converts (%)</label><input type="number" id="implVol" value="18" step="1"></div>
+    </div>
+    <div class="r2">
+      <div class="ig"><label>Risk-Free Rate (%)</label><input type="number" id="riskFree" value="4.5" step="0.25"></div>
+      <div class="ig"><label>Credit Spread (bps)</label><input type="number" id="creditSpread" value="250" step="25"></div>
+    </div>
+    <div class="r2">
+      <div class="ig"><label>Equity Market Return (%)</label><input type="number" id="eqReturn" value="8" step="1"></div>
+      <div class="ig"><label>Vol of Vol (%)</label><input type="number" id="volOfVol" value="30" step="5"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2 class="h-blue">Book Construction</h2>
+    <div class="r2">
+      <div class="ig"><label>Nb Positions</label><input type="number" id="nbPos" value="40" step="5"></div>
+      <div class="ig"><label>Gross Leverage (x)</label><input type="number" id="lever" value="3.0" step="0.5"></div>
+    </div>
+    <div class="r2">
+      <div class="ig"><label>Avg Convert Coupon (%)</label><input type="number" id="coupon" value="1.5" step="0.25"></div>
+      <div class="ig"><label>Avg Delta</label><input type="number" id="avgDelta" value="0.45" step="0.05"></div>
+    </div>
+    <div class="r2">
+      <div class="ig"><label>Avg Gamma</label><input type="number" id="avgGamma" value="0.03" step="0.005"></div>
+      <div class="ig"><label>Avg Vega (per 1 vol pt, %)</label><input type="number" id="avgVega" value="0.35" step="0.05"></div>
+    </div>
+    <div class="r2">
+      <div class="ig"><label>Avg Duration (yrs)</label><input type="number" id="avgDur" value="3.5" step="0.5"></div>
+      <div class="ig"><label>Avg Theta (%/month)</label><input type="number" id="avgTheta" value="0.15" step="0.05"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2 class="h-yellow">Costs & Frictions</h2>
+    <div class="r2">
+      <div class="ig"><label>Funding Cost (%)</label><input type="number" id="fundCost" value="5.0" step="0.25"></div>
+      <div class="ig"><label>Stock Borrow Cost (bps)</label><input type="number" id="borrowCost" value="50" step="10"></div>
+    </div>
+    <div class="r2">
+      <div class="ig"><label>Convert Bid-Ask (bps)</label><input type="number" id="convertBA" value="100" step="25"></div>
+      <div class="ig"><label>Rebalance Freq (days)</label><input type="number" id="rebalFreq" value="1" step="1"></div>
+    </div>
+    <div class="r2">
+      <div class="ig"><label>Transaction Cost (bps/trade)</label><input type="number" id="txCost" value="15" step="5"></div>
+      <div class="ig"><label>CDS Hedge Cost (bps)</label><input type="number" id="cdsCost" value="30" step="10"></div>
+    </div>
+    <div class="ig"><label>Rate Hedge Cost (bps)</label><input type="number" id="rateHedge" value="20" step="5"></div>
+  </div>
+
+  <div class="panel">
+    <h2 class="h-green">Simulation</h2>
+    <div class="r2">
+      <div class="ig"><label>MC Paths</label><input type="number" id="mcN" value="5000" step="1000"></div>
+      <div class="ig"><label>Horizon (months)</label><input type="number" id="mcH" value="12" step="3"></div>
+    </div>
+    <button class="btn btn-go" onclick="run()">Run Analysis</button>
+    <button class="btn btn-sec" onclick="runRegimes()">Compare Vol Regimes</button>
+  </div>
+</div>
+
+<!-- RIGHT -->
+<div>
+  <div class="top-cards">
+    <div class="tc"><div class="tl">Net Return (ann.)</div><div class="tv neu" id="k-ret">—</div></div>
+    <div class="tc"><div class="tl">Sharpe Ratio</div><div class="tv neu" id="k-sharpe">—</div></div>
+    <div class="tc"><div class="tl">Vol Cheapness</div><div class="tv neu" id="k-cheap">—</div></div>
+    <div class="tc"><div class="tl">Gamma P&L (%)</div><div class="tv neu" id="k-gamma">—</div></div>
+    <div class="tc"><div class="tl">Max Drawdown</div><div class="tv neu" id="k-dd">—</div></div>
+  </div>
+
+  <div class="top-cards" style="grid-template-columns:repeat(4,1fr)">
+    <div class="tc"><div class="tl">Carry (net)</div><div class="tv neu" id="k-carry">—</div></div>
+    <div class="tc"><div class="tl">Skew</div><div class="tv neu" id="k-skew">—</div></div>
+    <div class="tc"><div class="tl">Sortino</div><div class="tv neu" id="k-sort">—</div></div>
+    <div class="tc"><div class="tl">Win Rate</div><div class="tv neu" id="k-wr">—</div></div>
+  </div>
+
+  <!-- Attribution -->
+  <div class="cg">
+    <div class="panel">
+      <h2 class="h-purple">P&L Attribution (annualized bps)</h2>
+      <table class="at"><thead><tr><th>Component</th><th style="text-align:right">bps</th><th style="text-align:right">% of gross</th></tr></thead>
+      <tbody id="attrBody"></tbody></table>
+    </div>
+    <div class="panel">
+      <h2 class="h-blue">Sensitivity Table — Net Return</h2>
+      <div id="sensTable"></div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="cg">
+    <div class="cb"><h3>Monte Carlo — Cumulative Return Paths</h3><canvas id="chMC"></canvas></div>
+    <div class="cb"><h3>Monthly Return Distribution</h3><canvas id="chDist"></canvas></div>
+    <div class="cb"><h3>P&L Decomposition Over Time</h3><canvas id="chDecomp"></canvas></div>
+    <div class="cb"><h3>Vol Regime Comparison</h3><canvas id="chRegime"></canvas></div>
+    <div class="cb"><h3>Gamma P&L vs Realized Vol</h3><canvas id="chGammaVol"></canvas></div>
+    <div class="cb"><h3>Optimal Leverage vs Sharpe</h3><canvas id="chLevSharpe"></canvas></div>
+  </div>
+</div>
+</div>
+</div>
+<div class="footer">Convertible Bond Arbitrage Analyzer — Built for FX Baud — April 2026</div>
+
+<script>
+let C={};
+function dc(n){if(C[n]){C[n].destroy();delete C[n]}}
+const g=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+
+function P(){return{
+  realVol:+document.getElementById('realVol').value/100,
+  implVol:+document.getElementById('implVol').value/100,
+  rf:+document.getElementById('riskFree').value/100,
+  cs:+document.getElementById('creditSpread').value/10000,
+  eqRet:+document.getElementById('eqReturn').value/100,
+  vov:+document.getElementById('volOfVol').value/100,
+  nbPos:+document.getElementById('nbPos').value,
+  lev:+document.getElementById('lever').value,
+  cpn:+document.getElementById('coupon').value/100,
+  delta:+document.getElementById('avgDelta').value,
+  gamma:+document.getElementById('avgGamma').value,
+  vega:+document.getElementById('avgVega').value/100,
+  dur:+document.getElementById('avgDur').value,
+  theta:+document.getElementById('avgTheta').value/100,
+  fund:+document.getElementById('fundCost').value/100,
+  borrow:+document.getElementById('borrowCost').value/10000,
+  cba:+document.getElementById('convertBA').value/10000,
+  rebal:+document.getElementById('rebalFreq').value,
+  txc:+document.getElementById('txCost').value/10000,
+  cds:+document.getElementById('cdsCost').value/10000,
+  rh:+document.getElementById('rateHedge').value/10000,
+  mcN:+document.getElementById('mcN').value,
+  mcH:+document.getElementById('mcH').value,
+}}
+
+function calcAttr(p){
+  // Monthly components
+  const carry = (p.cpn - p.fund*(p.lev-1)/p.lev) * p.lev / 12;
+  const gammaPL = 0.5 * p.gamma * (p.realVol**2) * p.lev * 100 / 12; // simplified
+  const volCheap = (p.realVol - p.implVol); // positive = cheap vol = good
+  const vegaPL = p.vega * volCheap * p.lev / 12;
+  const thetaCost = p.theta * p.lev;
+  const borrowCost = p.borrow * p.delta * p.lev / 12;
+  const fundingCost = p.fund * (p.lev - 1) / 12;
+  const txCosts = p.txc * (252/p.rebal) * p.lev / 12 / 12; // annualized then monthly
+  const cdsCost = p.cds * p.lev / 12;
+  const rateHedge = p.rh * p.lev / 12;
+  const creditAlpha = p.cs * 0.15 * p.lev / 12; // assume 15% of spread captured
+  const bidAskDrag = p.cba * p.lev * 0.5 / 12; // half the BA as initial cost amortized
+
+  return {carry,gammaPL,vegaPL,thetaCost,borrowCost,fundingCost,txCosts,cdsCost,rateHedge,creditAlpha,bidAskDrag};
+}
+
+function simPath(p,horizon){
+  const a = calcAttr(p);
+  const baseVol = 0.008 * p.lev / Math.sqrt(p.nbPos);
+  const rets=[], decomp={gamma:[],carry:[],vol:[],credit:[],costs:[]};
+
+  for(let m=0;m<horizon;m++){
+    // Stochastic vol
+    const volShock = g() * p.vov / Math.sqrt(12);
+    const realizedVol = Math.max(0.05, p.realVol + volShock);
+
+    // Gamma P&L scales with realized vol squared
+    const gPL = 0.5 * p.gamma * (realizedVol**2) * p.lev * 100 / 12;
+
+    // Vega P&L from vol moves
+    const vPL = p.vega * (realizedVol - p.implVol) * p.lev / 12;
+
+    // Equity noise (residual after delta hedge)
+    const eqNoise = g() * 0.003 * p.lev * Math.sqrt(1/p.nbPos);
+
+    // Credit event risk
+    const creditEvent = Math.random() < 0.003 ? -0.03 * p.lev / p.nbPos : 0;
+
+    // Carry
+    const carryM = a.carry;
+
+    // Total costs
+    const costsM = a.thetaCost + a.borrowCost + a.fundingCost + a.txCosts + a.cdsCost + a.rateHedge + a.bidAskDrag;
+
+    // Credit alpha
+    const creditM = a.creditAlpha + creditEvent;
+
+    // Noise
+    const noise = g() * baseVol;
+
+    const totalM = carryM + gPL + vPL + creditM - costsM + eqNoise + noise;
+    rets.push(totalM);
+    decomp.gamma.push(gPL);
+    decomp.carry.push(carryM);
+    decomp.vol.push(vPL);
+    decomp.credit.push(creditM);
+    decomp.costs.push(-costsM);
+  }
+  return {rets,decomp};
+}
+
+function stats(rets){
+  const n=rets.length,mean=rets.reduce((a,b)=>a+b,0)/n;
+  const v=rets.reduce((a,b)=>a+(b-mean)**2,0)/n,s=Math.sqrt(v);
+  const ann=mean*12,annS=s*Math.sqrt(12);
+  const sharpe=annS>0?ann/annS:0;
+  const down=rets.filter(r=>r<0);
+  const dV=down.length>0?down.reduce((a,b)=>a+b*b,0)/down.length:.0001;
+  const sortino=mean*12/(Math.sqrt(dV)*Math.sqrt(12));
+  const skew=s>0?rets.reduce((a,b)=>a+((b-mean)/s)**3,0)/n:0;
+  const wr=rets.filter(r=>r>0).length/n;
+  // Max DD
+  let peak=1,mdd=0,cum=1;
+  for(const r of rets){cum*=(1+r);peak=Math.max(peak,cum);mdd=Math.max(mdd,(peak-cum)/peak)}
+  return {ann,annS,sharpe,sortino,skew,wr,mdd};
+}
+
+function run(){
+  const p=P();
+  const allRets=[],allDecomp={gamma:[],carry:[],vol:[],credit:[],costs:[]};
+  const paths=[];
+
+  for(let i=0;i<p.mcN;i++){
+    const {rets,decomp}=simPath(p,p.mcH);
+    allRets.push(rets);
+    if(i<60) paths.push(rets);
+    allRets.push(rets);
+    Object.keys(decomp).forEach(k=>{decomp[k].forEach((v,j)=>{if(!allDecomp[k][j])allDecomp[k][j]=[];allDecomp[k].push(v)})});
+  }
+
+  const flat=allRets.flat();
+  const m=stats(flat);
+  const a=calcAttr(p);
+  const volCheap=p.realVol-p.implVol;
+
+  // KPIs
+  const fmt=(v,d=1)=>(v*100).toFixed(d)+'%';
+  const sk=(id,v,c)=>{const e=document.getElementById(id);e.textContent=v;e.className='tv '+c};
+  sk('k-ret',fmt(m.ann),m.ann>0?'pos':'neg');
+  sk('k-sharpe',m.sharpe.toFixed(2),m.sharpe>1?'pos':m.sharpe>.5?'warn':'neg');
+  sk('k-cheap',(volCheap*100).toFixed(1)+'pts',volCheap>0?'pos':volCheap>-3?'warn':'neg');
+
+  const gammaBps=a.gammaPL*12*10000;
+  sk('k-gamma',(gammaBps/100).toFixed(1)+'%',gammaBps>0?'pos':'neg');
+  sk('k-dd','-'+fmt(m.mdd),m.mdd<.03?'pos':m.mdd<.06?'warn':'neg');
+
+  const netCarry=(a.carry-a.thetaCost-a.fundingCost)*12;
+  sk('k-carry',fmt(netCarry),netCarry>0?'pos':netCarry>-0.02?'warn':'neg');
+  sk('k-skew',m.skew.toFixed(2),m.skew>0?'pos':m.skew>-.3?'warn':'neg');
+  sk('k-sort',m.sortino.toFixed(2),m.sortino>1.5?'pos':m.sortino>.8?'warn':'neg');
+  sk('k-wr',fmt(m.wr),m.wr>.6?'pos':'warn');
+
+  // Attribution table
+  const items=[
+    {n:'Gamma P&L (rebalancing)',b:a.gammaPL*12*10000},
+    {n:'Vega P&L (vol cheapness)',b:a.vegaPL*12*10000},
+    {n:'Carry (coupon income)',b:a.carry*12*10000},
+    {n:'Credit Alpha',b:a.creditAlpha*12*10000},
+    {n:'Theta Decay',b:-a.thetaCost*12*10000},
+    {n:'Funding Cost',b:-a.fundingCost*12*10000},
+    {n:'Stock Borrow',b:-a.borrowCost*12*10000},
+    {n:'Transaction Costs',b:-a.txCosts*12*10000},
+    {n:'CDS Hedge',b:-a.cdsCost*12*10000},
+    {n:'Rate Hedge',b:-a.rateHedge*12*10000},
+    {n:'Bid-Ask Drag',b:-a.bidAskDrag*12*10000},
+  ];
+  const gross=items.filter(i=>i.b>0).reduce((a,i)=>a+i.b,0);
+  const net=items.reduce((a,i)=>a+i.b,0);
+  items.push({n:'NET RETURN',b:net});
+
+  document.getElementById('attrBody').innerHTML=items.map(i=>{
+    const c=i.b>=0?'pos':'neg',bold=i.n==='NET RETURN'?'font-weight:700;border-top:2px solid #2d333b':'';
+    return`<tr style="${bold}"><td>${i.n}</td><td class="n ${c}">${i.b>=0?'+':''}${i.b.toFixed(0)}</td><td class="n">${gross>0?(i.b/gross*100).toFixed(1)+'%':'-'}</td></tr>`;
+  }).join('');
+
+  // Sensitivity table: Net Return for different RealVol x Leverage combos
+  const vols=[12,16,20,24,28,32,36];
+  const levs=[1.5,2,2.5,3,3.5,4,5];
+  let html='<table class="at"><thead><tr><th>RealVol \\ Lev</th>';
+  levs.forEach(l=>html+=`<th style="text-align:right">${l}x</th>`);
+  html+='</tr></thead><tbody>';
+  vols.forEach(v=>{
+    html+=`<tr><td style="font-weight:600">${v}%</td>`;
+    levs.forEach(l=>{
+      const pp={...p,realVol:v/100,lev:l};
+      const aa=calcAttr(pp);
+      const gPL=0.5*pp.gamma*(pp.realVol**2)*pp.lev*100;
+      const vPL=pp.vega*(pp.realVol-pp.implVol)*pp.lev;
+      const tot=(aa.carry+gPL/12+vPL/12+aa.creditAlpha-aa.thetaCost-aa.borrowCost-aa.fundingCost-aa.txCosts-aa.cdsCost-aa.rateHedge-aa.bidAskDrag)*12;
+      const c=tot>0?'pos':'neg';
+      html+=`<td class="n ${c}">${(tot*100).toFixed(1)}%</td>`;
+    });
+    html+='</tr>';
+  });
+  html+='</tbody></table>';
+  document.getElementById('sensTable').innerHTML=html;
+
+  // MC Chart
+  const labels=Array.from({length:p.mcH+1},(_,i)=>'M'+i);
+  function medPath(sims){
+    return labels.map((_,i)=>{
+      const v=sims.map(s=>{let c=1;for(let j=0;j<i;j++)c*=(1+s[j]);return c}).sort((a,b)=>a-b);
+      return v[Math.floor(v.length/2)];
+    });
+  }
+  const p5=labels.map((_,i)=>{const v=paths.map(s=>{let c=1;for(let j=0;j<i;j++)c*=(1+s[j]);return c}).sort((a,b)=>a-b);return v[Math.floor(v.length*.05)]});
+  const p95=labels.map((_,i)=>{const v=paths.map(s=>{let c=1;for(let j=0;j<i;j++)c*=(1+s[j]);return c}).sort((a,b)=>a-b);return v[Math.floor(v.length*.95)]});
+
+  dc('mc');
+  C.mc=new Chart(document.getElementById('chMC'),{type:'line',data:{labels,datasets:[
+    ...paths.slice(0,40).map(s=>{let c=1;const d=[1,...s.map(r=>{c*=(1+r);return c})];return{data:d,borderColor:'rgba(210,168,255,.07)',borderWidth:1,pointRadius:0,tension:.3}}),
+    {data:medPath(paths),borderColor:'#d2a8ff',borderWidth:2.5,pointRadius:0,tension:.3,label:'Median'},
+    {data:p5,borderColor:'#f85149',borderWidth:1.5,borderDash:[4,4],pointRadius:0,tension:.3,label:'5th pctile'},
+    {data:p95,borderColor:'#3fb950',borderWidth:1.5,borderDash:[4,4],pointRadius:0,tension:.3,label:'95th pctile'},
+  ]},options:{responsive:true,plugins:{legend:{labels:{color:'#8b949e',filter:i=>i.text}}},scales:{x:{ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}},y:{ticks:{color:'#8b949e',callback:v=>((v-1)*100).toFixed(0)+'%'},grid:{color:'#1a1e28'}}}}});
+
+  // Distribution
+  const bins=35,mn=Math.min(...flat),mx=Math.max(...flat),bw=(mx-mn)/bins;
+  const hist=Array(bins).fill(0);
+  flat.forEach(r=>{const i=Math.min(Math.floor((r-mn)/bw),bins-1);hist[i]++});
+  const bl=Array.from({length:bins},(_,i)=>((mn+i*bw)*100).toFixed(1));
+  dc('dist');
+  C.dist=new Chart(document.getElementById('chDist'),{type:'bar',data:{labels:bl,datasets:[
+    {data:hist,backgroundColor:hist.map((_,i)=>(mn+i*bw)>=0?'rgba(210,168,255,.5)':'rgba(248,81,73,.5)'),borderWidth:0}
+  ]},options:{responsive:true,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#8b949e',maxTicksLimit:8,callback:(v,i)=>i%5===0?bl[i]+'%':''},grid:{display:false}},y:{ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}}}}});
+
+  // Decomp stacked area
+  const sampleSim=paths[0];
+  const {decomp:d0}=simPath(p,p.mcH);
+  const cumG=[],cumCa=[],cumV=[],cumCr=[],cumCo=[];
+  let sg=0,sca=0,sv=0,scr=0,sco=0;
+  for(let i=0;i<p.mcH;i++){
+    sg+=d0.gamma[i]||0;cumG.push(sg*100);
+    sca+=(d0.carry[i]||0);cumCa.push(sca*100);
+    sv+=(d0.vol[i]||0);cumV.push(sv*100);
+    scr+=(d0.credit[i]||0);cumCr.push(scr*100);
+    sco+=(d0.costs[i]||0);cumCo.push(sco*100);
+  }
+  dc('decomp');
+  C.decomp=new Chart(document.getElementById('chDecomp'),{type:'line',data:{labels:labels.slice(1),datasets:[
+    {data:cumG,borderColor:'#d2a8ff',backgroundColor:'rgba(210,168,255,.15)',fill:true,borderWidth:2,pointRadius:0,tension:.3,label:'Gamma'},
+    {data:cumCa,borderColor:'#58a6ff',backgroundColor:'rgba(88,166,255,.1)',fill:true,borderWidth:2,pointRadius:0,tension:.3,label:'Carry'},
+    {data:cumV,borderColor:'#3fb950',backgroundColor:'rgba(63,185,80,.1)',fill:true,borderWidth:2,pointRadius:0,tension:.3,label:'Vega'},
+    {data:cumCr,borderColor:'#d29922',backgroundColor:'rgba(210,153,34,.1)',fill:true,borderWidth:2,pointRadius:0,tension:.3,label:'Credit'},
+    {data:cumCo,borderColor:'#f85149',backgroundColor:'rgba(248,81,73,.1)',fill:true,borderWidth:2,pointRadius:0,tension:.3,label:'Costs'},
+  ]},options:{responsive:true,plugins:{legend:{labels:{color:'#8b949e'}}},scales:{x:{ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}},y:{ticks:{color:'#8b949e',callback:v=>v.toFixed(1)+'%'},grid:{color:'#1a1e28'}}}}});
+
+  // Gamma PL vs Realized Vol scatter
+  const gammaVolData=[];
+  for(let rv=8;rv<=45;rv+=1){
+    const gpl=0.5*p.gamma*(rv/100)**2*p.lev*100*12;
+    const costs=(a.thetaCost+a.borrowCost+a.fundingCost+a.txCosts+a.cdsCost+a.rateHedge+a.bidAskDrag)*12;
+    gammaVolData.push({x:rv,y:(gpl-costs*100)*1});
+  }
+  dc('gvol');
+  C.gvol=new Chart(document.getElementById('chGammaVol'),{type:'scatter',data:{datasets:[
+    {data:gammaVolData,borderColor:'#d2a8ff',backgroundColor:'rgba(210,168,255,.3)',pointRadius:2,showLine:true,tension:.3,label:'Gamma P&L net of costs'},
+    {data:[{x:p.realVol*100,y:gammaVolData.find(d=>d.x===Math.round(p.realVol*100))?.y||0}],pointRadius:8,pointBackgroundColor:'#3fb950',label:'Current regime'}
+  ]},options:{responsive:true,plugins:{legend:{labels:{color:'#8b949e'}}},scales:{x:{title:{display:true,text:'Realized Vol (%)',color:'#8b949e'},ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}},y:{title:{display:true,text:'Net Gamma P&L (bps ann.)',color:'#8b949e'},ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}}}}});
+
+  // Optimal leverage
+  const levArr=[1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,6];
+  const levSharpes=levArr.map(l=>{
+    const pp={...p,lev:l};const sims=[];
+    for(let i=0;i<800;i++){const{rets}=simPath(pp,12);sims.push(...rets)}
+    return stats(sims).sharpe;
+  });
+  dc('lev');
+  C.lev=new Chart(document.getElementById('chLevSharpe'),{type:'line',data:{labels:levArr.map(l=>l+'x'),datasets:[
+    {data:levSharpes,borderColor:'#d29922',borderWidth:2.5,pointRadius:4,pointBackgroundColor:'#d29922',tension:.3,label:'Sharpe'},
+    {data:levArr.map(l=>l===p.lev?levSharpes[levArr.indexOf(l)]:null),pointRadius:10,pointBackgroundColor:'#3fb950',showLine:false,label:'Current'}
+  ]},options:{responsive:true,plugins:{legend:{labels:{color:'#8b949e'}}},scales:{x:{title:{display:true,text:'Gross Leverage',color:'#8b949e'},ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}},y:{title:{display:true,text:'Sharpe Ratio',color:'#8b949e'},ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}}}}});
+}
+
+function runRegimes(){
+  const p=P();
+  const regimes=[
+    {name:'Low Vol\n(RV 12%)',rv:12,iv:10,col:'#8b949e'},
+    {name:'Normal\n(RV 18%)',rv:18,iv:16,col:'#58a6ff'},
+    {name:'Elevated\n(RV 25%)',rv:25,iv:20,col:'#d2a8ff'},
+    {name:'High Vol\n(RV 32%)',rv:32,iv:25,col:'#d29922'},
+    {name:'Crisis\n(RV 45%)',rv:45,iv:30,col:'#f85149'},
+    {name:'Vol Crush\n(RV 10%, IV 15%)',rv:10,iv:15,col:'#3d444d'},
+  ];
+  const results=regimes.map(r=>{
+    const pp={...p,realVol:r.rv/100,implVol:r.iv/100};
+    const sims=[];for(let i=0;i<1500;i++){const{rets}=simPath(pp,12);sims.push(...rets)}
+    const s=stats(sims);return{...r,ret:s.ann,sharpe:s.sharpe,dd:s.mdd};
+  });
+  dc('regime');
+  C.regime=new Chart(document.getElementById('chRegime'),{type:'bar',data:{
+    labels:results.map(r=>r.name),
+    datasets:[
+      {label:'Net Return',data:results.map(r=>r.ret*100),backgroundColor:results.map(r=>r.col),borderWidth:0,borderRadius:4}
+    ]
+  },options:{responsive:true,indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#8b949e',callback:v=>v.toFixed(0)+'%'},grid:{color:'#1a1e28'}},y:{ticks:{color:'#e6edf3',font:{size:11}},grid:{display:false}}}}});
+}
+
+window.addEventListener('load',()=>{run();runRegimes()});
+</script>
+</body>
+</html>

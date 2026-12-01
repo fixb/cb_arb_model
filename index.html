@@ -1,466 +1,1274 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Convertible Bond Arbitrage Analyzer</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CB Arb · Return &amp; Risk Model</title>
+<meta name="description" content="Book-level convertible arbitrage model: expected return over cash split into vol edge, credit carry and costs, then a Monte Carlo with crises, defaults and prime-broker margin calls.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Serif:wght@500&display=swap">
 <style>
-*{margin:0;padding:0;box-sizing:border-box}
-body{font-family:'Segoe UI',Arial,sans-serif;background:#0a0e14;color:#e6edf3}
-.header{background:linear-gradient(135deg,#1a1e2e 0%,#0a0e14 100%);padding:22px 28px;border-bottom:1px solid #2d333b}
-.header h1{font-size:21px;font-weight:600;color:#d2a8ff}
-.header p{font-size:12px;color:#8b949e;margin-top:3px}
-.container{max-width:1500px;margin:0 auto;padding:20px}
-.grid{display:grid;grid-template-columns:370px 1fr;gap:20px}
-.panel{background:#161b22;border:1px solid #2d333b;border-radius:8px;padding:18px;margin-bottom:12px}
-.panel h2{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:14px;padding-bottom:6px;border-bottom:1px solid #2d333b}
-.h-purple{color:#d2a8ff} .h-blue{color:#58a6ff} .h-green{color:#3fb950} .h-yellow{color:#d29922} .h-red{color:#f85149}
-.ig{margin-bottom:10px}
-.ig label{display:block;font-size:11px;color:#8b949e;margin-bottom:3px}
-.ig input,.ig select{width:100%;background:#0d1117;border:1px solid #2d333b;border-radius:5px;padding:6px 9px;color:#e6edf3;font-size:13px}
-.ig input:focus{border-color:#d2a8ff;outline:none}
-.r2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.r3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
-.btn{width:100%;padding:10px;border:none;border-radius:6px;color:#fff;font-size:13px;font-weight:600;cursor:pointer;margin-top:6px;transition:.2s}
-.btn-go{background:#8b5cf6}.btn-go:hover{background:#9d6efa}
-.btn-sec{background:#2d333b;margin-top:4px}.btn-sec:hover{background:#3d444d}
-.sep{border:none;border-top:1px solid #2d333b;margin:12px 0}
-.top-cards{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}
-.tc{background:#161b22;border:1px solid #2d333b;border-radius:8px;padding:14px;text-align:center}
-.tc .tv{font-size:26px;font-weight:700;margin:3px 0}
-.tc .tl{font-size:10px;color:#8b949e;text-transform:uppercase;letter-spacing:.4px}
-.pos{color:#3fb950}.neg{color:#f85149}.neu{color:#d2a8ff}.warn{color:#d29922}.blu{color:#58a6ff}
-.cg{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
-.cb{background:#161b22;border:1px solid #2d333b;border-radius:8px;padding:14px}
-.cb h3{font-size:12px;color:#8b949e;margin-bottom:10px}
-canvas{max-height:260px}
-.at{width:100%;border-collapse:collapse}
-.at th,.at td{padding:6px 10px;text-align:left;border-bottom:1px solid #21262d;font-size:12px}
-.at th{color:#8b949e;font-weight:600;font-size:10px;text-transform:uppercase}
-.at td.n{text-align:right;font-family:'SF Mono',Consolas,monospace}
-.deal-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr 1fr;gap:6px;padding:5px 0;border-bottom:1px solid #21262d;font-size:11px;align-items:center}
-.deal-row.dh{color:#8b949e;font-weight:600;font-size:10px;text-transform:uppercase;border-bottom:2px solid #2d333b}
-.deal-row input{background:#0d1117;border:1px solid #2d333b;border-radius:4px;padding:4px 6px;color:#e6edf3;font-size:11px;width:100%}
-.add-btn{background:none;border:1px dashed #2d333b;border-radius:5px;padding:6px;color:#8b949e;cursor:pointer;width:100%;margin-top:6px;font-size:11px}
-.add-btn:hover{border-color:#d2a8ff;color:#d2a8ff}
-.tag{display:inline-block;padding:2px 7px;border-radius:10px;font-size:9px;font-weight:600}
-.tag-g{background:rgba(63,185,80,.12);color:#3fb950}
-.tag-r{background:rgba(248,81,73,.12);color:#f85149}
-.footer{text-align:center;padding:14px;color:#3d444d;font-size:10px}
-@media(max-width:1000px){.grid{grid-template-columns:1fr}.top-cards{grid-template-columns:repeat(2,1fr)}.cg{grid-template-columns:1fr}}
+/* Dark-first trading-desk sheet (same tokens as CB Margin Lab). Chart series colours are the validated
+   3-slot categorical set (blue / orange / aqua), stepped per theme; diverging = blue ↔ red. */
+:root{
+  --bg:#0f1216; --panel:#161a20; --panel2:#1c2129; --line:#2a313b; --fg:#e6e9ee; --muted:#8e98a6;
+  --accent:#e0a63a; --accent2:#4fa3d1; --good:#4cba7a; --warn:#e07a3a; --bad:#d8534f;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --neg:#e66767; --grid:#232932; --axis:#3d4552;
+  --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --font-display:"IBM Plex Serif",Georgia,"Times New Roman",serif;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f4f3ef;--panel:#ffffff;--panel2:#f0eee8;--line:#d9d6cd;--fg:#1b1f25;--muted:#5d6672;--accent:#a8721a;--accent2:#1f6f9c;--good:#25864f;--warn:#b85a1f;--bad:#b23a36;--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--neg:#e34948;--grid:#ebe9e3;--axis:#c3c0b6;color-scheme:light}}
+:root[data-theme="light"]{--bg:#f4f3ef;--panel:#ffffff;--panel2:#f0eee8;--line:#d9d6cd;--fg:#1b1f25;--muted:#5d6672;--accent:#a8721a;--accent2:#1f6f9c;--good:#25864f;--warn:#b85a1f;--bad:#b23a36;--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--neg:#e34948;--grid:#ebe9e3;--axis:#c3c0b6;color-scheme:light}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--bg)}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14px;line-height:1.45;margin:0;padding-block:20px 48px;padding-inline:clamp(12px,2.5vw,36px)}
+h1,h2,h3{margin:0;text-wrap:balance;font-weight:500}
+h1{font-family:var(--font-display);font-size:clamp(24px,3.2vw,34px);letter-spacing:-.01em}
+h2{font-size:16px;font-weight:600;margin-bottom:6px}
+h3{font-size:14px;font-weight:600}
+p{margin:0 0 8px;max-width:75ch}
+a{color:var(--accent2)}
+strong{font-weight:600}
+.eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.note{font-size:12px;color:var(--muted)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+header.top{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:flex-end;justify-content:space-between;margin-bottom:18px;border-bottom:1px solid var(--line);padding-bottom:14px}
+header.top .sub{color:var(--muted);max-width:72ch;margin:6px 0 0}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px}
+button,input[type=number]{font:inherit;color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+button{cursor:pointer;font-size:13px}
+button.ghost{background:transparent}
+button:hover{border-color:var(--muted)}
+button:focus-visible,input:focus-visible,summary:focus-visible,svg.viz:focus-visible{outline:2px solid var(--accent2);outline-offset:1px}
+.layout{display:grid;grid-template-columns:minmax(290px,330px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:980px){.layout{grid-template-columns:minmax(0,1fr)}}
+/* Inputs */
+aside.inputs{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 12px 12px;scrollbar-width:thin}
+@media (max-width:980px){aside.inputs{position:static;max-height:none}}
+details.grp{border-bottom:1px solid var(--line);padding:8px 0}
+details.grp:last-of-type{border-bottom:0}
+details.grp>summary{cursor:pointer;font-weight:600;font-size:13px;list-style:none;display:flex;justify-content:space-between;align-items:center;padding:4px 0}
+details.grp>summary::-webkit-details-marker{display:none}
+details.grp>summary::after{content:"+";color:var(--muted);font-family:var(--font-mono)}
+details.grp[open]>summary::after{content:"−"}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin-top:6px}
+.fld{min-width:0}
+.fld label{display:block;font-size:12px;color:var(--fg);margin-bottom:2px;line-height:1.25}
+.fld label .u{color:var(--muted);font-size:11px}
+.fld input{width:100%;font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:13px;padding:5px 8px}
+.fld .help{display:none;font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.35}
+.fld:focus-within{grid-column:1/-1}
+.fld:focus-within .help{display:block}
+.fld.changed input{border-color:var(--accent)}
+.grp-actions{grid-column:1/-1;display:flex;gap:8px}
+/* Output */
+main{min-width:0;transition:opacity .15s}
+main.busy .stale{opacity:.55}
+section{margin-top:16px}
+section:first-child{margin-top:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px;min-width:0}
+.card>p.note{margin-bottom:10px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (min-width:640px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:11px 13px;min-width:0}
+.tile .v{font-size:25px;font-weight:600;margin-top:4px;line-height:1.1;letter-spacing:-.01em}
+.tile .d{font-size:11.5px;color:var(--muted);margin-top:5px}
+.tile.hero{border-color:var(--accent)}
+.warnings{display:grid;gap:6px;margin-bottom:12px}
+.warnings:empty{display:none}
+.warnings div{font-size:12.5px;border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:4px;padding:6px 10px}
+.warnings div b{color:var(--warn);margin-right:6px}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:500}
+td{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+td.t{font-family:var(--font-body);white-space:normal;min-width:150px}
+td.t small{display:block;color:var(--muted);font-family:var(--font-mono);font-size:11px}
+th.txt,td.txt{text-align:left;font-family:var(--font-body);white-space:normal;min-width:200px}
+.split{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px}
+@media (max-width:1280px){.split{grid-template-columns:minmax(0,1fr)}}
+tr.tot td{font-weight:600;border-top:2px solid var(--line);background:var(--panel2)}
+.erpos{color:var(--good)} .erneg{color:var(--bad)}
+.dash{color:var(--muted)}
+.bars{width:120px}
+.dbar{position:relative;height:10px;width:110px;margin-left:auto}
+.dbar::before{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--axis)}
+.dbar i{position:absolute;top:1px;height:8px;border-radius:2px}
+.dbar i.p{left:50%;background:var(--s1)}
+.dbar i.n{right:50%;background:var(--neg)}
+.formula{font-family:var(--font-mono);font-size:12px;background:var(--panel2);border-radius:4px;padding:10px 12px;overflow-x:auto;margin-top:12px;white-space:pre;line-height:1.6}
+dl.kv{display:grid;grid-template-columns:1fr auto;gap:0;margin:0}
+dl.kv dt,dl.kv dd{padding:6px 0;border-bottom:1px solid var(--line);margin:0}
+dl.kv dt{font-size:13px}
+dl.kv dt small{display:block;color:var(--muted);font-size:11.5px}
+dl.kv dd{text-align:right;font-family:var(--font-mono);font-variant-numeric:tabular-nums;padding-left:12px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--muted);margin:2px 0 6px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:14px;height:2px;border-radius:1px}
+.legend i.k1{background:var(--s1)} .legend i.k2{background:var(--s2)} .legend i.k3{background:var(--s3)}
+.legend i.band1{height:10px;background:color-mix(in srgb,var(--s1) 14%,transparent)} .legend i.band2{height:10px;background:color-mix(in srgb,var(--s1) 30%,transparent)}
+.chart{width:100%;min-height:200px}
+details.data{margin-top:8px}
+details.data>summary,details.more>summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+details.data .tbl{margin-top:6px;max-height:320px;overflow:auto}
+/* SVG charts */
+svg.viz{display:block;overflow:visible}
+svg.viz text{font-family:var(--font-mono);font-size:11px;fill:var(--muted);pointer-events:none}
+svg.viz text.lbl{fill:var(--fg)}
+svg.viz text.cat{font-family:var(--font-body);font-size:12.5px;fill:var(--fg)}
+svg.viz .grid{stroke:var(--grid);stroke-width:1}
+svg.viz .axis{stroke:var(--axis);stroke-width:1}
+svg.viz .ref{stroke:var(--muted);stroke-width:1;pointer-events:none}
+svg.viz .cross{stroke:var(--muted);stroke-width:1;pointer-events:none}
+svg.viz .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+svg.viz .ln.k1{stroke:var(--s1)} svg.viz .ln.k2{stroke:var(--s2)} svg.viz .ln.k3{stroke:var(--s3)}
+svg.viz .band1{fill:var(--s1);opacity:.14;pointer-events:none} svg.viz .band2{fill:var(--s1);opacity:.22;pointer-events:none}
+svg.viz .dot{stroke:var(--panel);stroke-width:2;pointer-events:none}
+svg.viz .dot.k1{fill:var(--s1)} svg.viz .dot.k2{fill:var(--s2)} svg.viz .dot.k3{fill:var(--s3)}
+svg.viz .bar{fill:var(--s1)} svg.viz .bar.neg{fill:var(--neg)} svg.viz .bar.on{opacity:.75}
+svg.viz .rng{stroke:var(--s1);stroke-width:2;stroke-linecap:round;opacity:.55;pointer-events:none}
+svg.viz .hit{fill:transparent;pointer-events:all}
+.tip{position:fixed;z-index:50;pointer-events:none;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:280px}
+.tip .tt-h{color:var(--muted);margin-bottom:4px}
+.tip .tt-r{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.tip .tt-r b{font-family:var(--font-mono);font-weight:500;color:var(--fg)}
+.tip .tt-r span{color:var(--muted)}
+.tip .tt-k{display:inline-block;width:12px;height:2px;background:transparent}
+.tip .tt-k.k1{background:var(--s1)} .tip .tt-k.k2{background:var(--s2)} .tip .tt-k.k3{background:var(--s3)} .tip .tt-k.kneg{background:var(--neg)}
+/* Heatmap */
+.heat td{text-align:center;position:relative}
+.heat td:first-child{text-align:left}
+.heat td.cur{outline:2px solid var(--accent2);outline-offset:-2px}
+.heat td.over{color:var(--muted);font-style:italic}
+footer.method{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+footer.method h2{color:var(--fg)}
+footer.method ol{padding-left:22px;margin:8px 0 0;display:grid;gap:8px;max-width:115ch}
+footer.method strong{color:var(--fg)}
+footer.method .sig{margin-top:16px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:520px){.tile .v{font-size:21px}.fld input{font-size:16px}}
+@media print{aside.inputs,.toolbar,details.data{display:none}.layout{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<div class="header">
-  <h1>Convertible Bond Arbitrage — Performance Analyzer</h1>
-  <p>Model gamma P&L, carry, vol cheapness, credit, and book-level optimization</p>
+<header class="top">
+  <div>
+    <div class="eyebrow">Convertible arbitrage · book-level model</div>
+    <h1>CB Arb Return &amp; Risk Model</h1>
+    <p class="sub">Expected return <strong>over cash</strong> of a delta-hedged convertible book, split into vol edge, credit carry and costs, then stress-tested by Monte Carlo with crises, defaults and prime-broker margin calls. Every input recomputes the page; hover a label for its definition.</p>
+  </div>
+  <div class="toolbar">
+    <button type="button" id="btnTheme" class="ghost">Theme: auto</button>
+    <button type="button" id="btnLink" class="ghost">Copy link</button>
+    <button type="button" id="btnCsv" class="ghost">Export CSV</button>
+    <button type="button" id="btnReset" class="ghost">Reset inputs</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="inputs" aria-label="Model inputs">
+    <form id="form" autocomplete="off" novalidate onsubmit="return false"></form>
+  </aside>
+
+  <main id="out" aria-live="off">
+    <div id="warnings" class="warnings" role="status"></div>
+
+    <section aria-labelledby="h-kpi" class="stale">
+      <h2 id="h-kpi" class="vh">Key figures</h2>
+      <div class="tiles" id="tiles"></div>
+    </section>
+
+    <section class="split stale">
+      <div class="card">
+        <h2>Where the return comes from</h2>
+        <p class="note">% p.a. over cash. <strong>Carry model</strong>: closed form, normal regime. <strong>Monte Carlo</strong>: mean of the simulated paths, with crises, realised defaults, spread moves and forced deleveraging. Bars show the Monte Carlo column.</p>
+        <div class="tbl"><table id="attr"></table></div>
+        <div class="formula" id="formula"></div>
+      </div>
+      <div class="card">
+        <h2>Book at a glance</h2>
+        <p class="note">Quantities derived from the inputs; check that they look like your book.</p>
+        <dl class="kv" id="book"></dl>
+      </div>
+    </section>
+
+    <section class="grid2 stale">
+      <div class="card">
+        <h3>NAV over cash, simulated paths</h3>
+        <p class="note">Cumulative return over cash. Line: median path. Bands: 25th–75th and 5th–95th percentiles.</p>
+        <div class="legend"><span><i class="k1"></i>Median</span><span><i class="band2"></i>25–75th pct</span><span><i class="band1"></i>5–95th pct</span></div>
+        <div class="chart" id="chFan"></div>
+        <details class="data"><summary>Data table</summary><div class="tbl" id="tFan"></div></details>
+      </div>
+      <div class="card">
+        <h3>Distribution of the horizon return</h3>
+        <p class="note" id="histNote">Share of paths by return over cash at the horizon. Red: losing paths.</p>
+        <div class="chart" id="chHist"></div>
+        <details class="data"><summary>Data table</summary><div class="tbl" id="tHist"></div></details>
+      </div>
+      <div class="card">
+        <h3>Leverage: return against tail risk</h3>
+        <p class="note" id="levNote">Horizon return over cash by leverage, on the same random draws. Higher leverage scales the carry linearly, but crises force sales at the worst prices, so the median and the tail bend first.</p>
+        <div class="legend"><span><i class="k1"></i>Mean</span><span><i class="k2"></i>Median</span><span><i class="k3"></i>Expected shortfall 99%</span></div>
+        <div class="chart" id="chLev"></div>
+        <details class="data"><summary>Data table</summary><div class="tbl" id="tLev"></div></details>
+      </div>
+      <div class="card">
+        <h3>Breakeven realised vol</h3>
+        <p class="note">Carry-model return on NAV against realised vol, for the current implied vol and ±3 points. Dots mark the breakeven: the realised vol that pays theta, costs and financing.</p>
+        <div class="legend" id="lgBe"></div>
+        <div class="chart" id="chBe"></div>
+        <details class="data"><summary>Data table</summary><div class="tbl" id="tBe"></div></details>
+      </div>
+    </section>
+
+    <section class="card stale">
+      <h2>Scenarios over the horizon</h2>
+      <p class="note">Each scenario reruns the Monte Carlo with its own assumptions (same seed). Dot: mean; line: 5th to 95th percentile of the horizon return over cash.</p>
+      <div class="chart" id="chSc"></div>
+      <div class="tbl" id="tSc"></div>
+    </section>
+
+    <section class="card stale">
+      <h2>Sensitivity · realised vol × leverage</h2>
+      <p class="note">Carry-model return on NAV, % p.a. over cash (normal regime, no crisis). Outlined: current inputs. Italic: above 90% of the PB maximum leverage, not reachable in the simulation.</p>
+      <div class="tbl" id="tHeat"></div>
+    </section>
+
+    <section class="card stale">
+      <details class="more" id="deskBox">
+        <summary><h2 style="display:inline">Desk P&amp;L view</h2> <span class="note">— the same carry-model total, split as a trading desk books it</span></summary>
+        <p class="note" style="margin-top:8px">Unlevered, % p.a. of CB market value. Coupon, dividends and the cash leg are offset by theta through the pricing equation, which is why they do not appear in the economic view. Inputs: “Desk P&amp;L view” group.</p>
+        <div class="tbl" id="tDesk"></div>
+      </details>
+    </section>
+
+    <footer class="method" id="methodology">
+      <h2>Methodology</h2>
+      <ol>
+        <li><strong>Frame.</strong> A book of N equally weighted convertibles, long and delta-hedged with short stock, rates hedged, credit unhedged unless a CDS hedge ratio is set. Every figure is a return <strong>over cash</strong> (excess over the cash rate) on NAV, before management and performance fees. Unlevered figures are per unit of CB market value (MV); levered figures use L = CB MV ÷ NAV.</li>
+        <li><strong>Vol edge.</strong> Delta-hedged, a CB earns ½·Γ·(σR² − σI²) a year: gamma is collected at realised vol σR, theta is paid at implied vol σI. Γ is the cash gamma per unit of MV = gamma (Δ points per 1% stock move, FTSE convention) × parity ÷ price, so a stock return r makes ½·Γ·r² of the CB price. Coupon, dividends and the cash rate are not added on top: the pricing equation makes theta absorb them (the desk view splits the same total into gamma, theta, coupon, dividends and the cash leg).</li>
+        <li><strong>Cheapness and re-rating.</strong> Cheapness = vega × (fair vol − implied vol). It is monetised either through gamma, if realised vol reaches fair vol, or through mark-to-market when implied vol converges to fair vol at the chosen half-life. Over a horizon H the carry model pays theta on the average implied variance along that path, so the two channels are not counted twice.</li>
+        <li><strong>Credit.</strong> The debt share d = 1 − δ·parity ÷ price earns the spread and carries its risk (Tsiveriotis–Fernandes split): carry = CS·d, spread P&amp;L = −duration·d·ΔCS. Expected default losses = default loss × CS·d, so carry net of defaults = CS·d·(1 − default loss). In the simulation, defaults arrive as a Poisson process with intensity λ = default loss × CS·d ÷ jump-to-default loss per name, scaled with the spread level. A CDS hedge ratio removes that share of the carry, spread risk and default losses, and costs the CDS basis.</li>
+        <li><strong>Costs.</strong> Rehedging follows Leland (1985): expected cost = k·Γ·σR·√(2/π) ÷ √Δt a year for a one-way cost k and a rehedge interval Δt, so it grows with realised vol and with rehedge frequency. CB bid-ask = full spread × turnover. Borrow fee on the short notional h = δ·parity ÷ price. Rate hedge cost on the debt share. New issues add discount × share of the book allocated each year.</li>
+        <li><strong>Financing and leverage.</strong> The prime broker lends the net debit L·(1 − h) − 1 (CBs bought, short proceeds kept as collateral) at cash + PB spread. Maximum leverage = 1 ÷ haircut, and the book is held at no more than 90% of it. In a crisis the haircut and the PB spread rise; if month-end leverage exceeds the new maximum, the book is cut to 90% of it and pays the forced-sale cost on what it sells, then re-levers as the stress fades.</li>
+        <li><strong>Monte Carlo.</strong> Monthly steps. Realised vol: log AR(1) (monthly persistence 0.7) normalised so that E[σR²] equals the input. Implied vol: mean-reverts to fair vol at the re-rating half-life, plus valuation noise. Spreads: mean-revert to the input (half-life 12 months) with proportional vol. Crises: onset each month with the annual probability; severity S ~ exponential (mean 1, capped at 3); at onset implied vol drops by cheapening × S and spreads are multiplied by widening<sup>S</sup>; realised-vol, haircut and PB-spread multipliers are 1 + (x − 1)·z, where z starts at S and decays at the crisis half-life. Idiosyncratic noise is Student t (4 degrees of freedom) per line, diversified over N; discrete hedging adds noise on realised variance ∝ √(2 ÷ rehedges per month) ÷ √N. Random numbers are seeded and drawn in a fixed order, so leverage levels and scenarios are compared on the same draws.</li>
+        <li><strong>Statistics.</strong> Expected return = mean horizon return × 12 ÷ H months (simple annualisation, matching the attribution). Volatility, Sharpe, Sortino (downside deviation over all months), skew and excess kurtosis use the pooled monthly NAV returns; since returns are already over cash, Sharpe = mean ÷ volatility. VaR and expected shortfall are on the horizon return. Max drawdown is measured per path on month-end NAV; the tile shows the 95th percentile (one path in twenty). Growth-optimal leverage maximises E[log NAV] across the leverage sweep.</li>
+        <li><strong>Defaults.</strong> Greeks, vols, spread and duration approximate FTSE Global Focus (USD) averages of November 2026 (MV-weighted; medians for premium and vols): delta about 52%, premium 37%, gamma 0.6, vega 0.4, implied vol 36% against an input vol of 39%, spread 225 bp, duration 3.8 years. Crisis settings give an unlevered loss of about 2% at severity 1 and about 7% at the cap, before the gamma offset.</li>
+        <li><strong>Limitations.</strong> Book-level averages and constant greeks: no vanna or volga, gamma does not collapse as CBs go busted, no equity–credit cross term, no calls, puts, resets or takeovers. The crisis gamma assumes the hedge keeps working (2008 had short-sale bans): lower the realised-vol multiplier to be conservative. Margin is checked at month ends only. Figures are indicative, not a forecast of fund performance.</li>
+      </ol>
+      <p class="sig">References: H. Leland (1985), <em>Option Pricing and Replication with Transactions Costs</em>, Journal of Finance 40(5); K. Tsiveriotis &amp; C. Fernandes (1998), <em>Valuing Convertible Bonds with Credit Risk</em>, Journal of Fixed Income 8(2).</p>
+      <p class="sig">CB Arb Return &amp; Risk Model · v2, December 2026 · built for FX Baud.</p>
+    </footer>
+  </main>
 </div>
-<div class="container">
-<div class="grid">
 
-<!-- LEFT -->
-<div>
-  <div class="panel">
-    <h2 class="h-purple">Market Regime</h2>
-    <div class="r2">
-      <div class="ig"><label>Realized Vol (%)</label><input type="number" id="realVol" value="22" step="1"></div>
-      <div class="ig"><label>Implied Vol in Converts (%)</label><input type="number" id="implVol" value="18" step="1"></div>
-    </div>
-    <div class="r2">
-      <div class="ig"><label>Risk-Free Rate (%)</label><input type="number" id="riskFree" value="4.5" step="0.25"></div>
-      <div class="ig"><label>Credit Spread (bps)</label><input type="number" id="creditSpread" value="250" step="25"></div>
-    </div>
-    <div class="r2">
-      <div class="ig"><label>Equity Market Return (%)</label><input type="number" id="eqReturn" value="8" step="1"></div>
-      <div class="ig"><label>Vol of Vol (%)</label><input type="number" id="volOfVol" value="30" step="5"></div>
-    </div>
-  </div>
+<div id="tip" class="tip" hidden></div>
 
-  <div class="panel">
-    <h2 class="h-blue">Book Construction</h2>
-    <div class="r2">
-      <div class="ig"><label>Nb Positions</label><input type="number" id="nbPos" value="40" step="5"></div>
-      <div class="ig"><label>Gross Leverage (x)</label><input type="number" id="lever" value="3.0" step="0.5"></div>
-    </div>
-    <div class="r2">
-      <div class="ig"><label>Avg Convert Coupon (%)</label><input type="number" id="coupon" value="1.5" step="0.25"></div>
-      <div class="ig"><label>Avg Delta</label><input type="number" id="avgDelta" value="0.45" step="0.05"></div>
-    </div>
-    <div class="r2">
-      <div class="ig"><label>Avg Gamma</label><input type="number" id="avgGamma" value="0.03" step="0.005"></div>
-      <div class="ig"><label>Avg Vega (per 1 vol pt, %)</label><input type="number" id="avgVega" value="0.35" step="0.05"></div>
-    </div>
-    <div class="r2">
-      <div class="ig"><label>Avg Duration (yrs)</label><input type="number" id="avgDur" value="3.5" step="0.5"></div>
-      <div class="ig"><label>Avg Theta (%/month)</label><input type="number" id="avgTheta" value="0.15" step="0.05"></div>
-    </div>
-  </div>
+<script id="engine">
+/* ============================================================================
+   CB arb engine: pure functions, no DOM. Also loaded by tests/engine.test.mjs.
+   Inputs are in % (36 = 36%) or bp as labelled; outputs are decimals p.a.
+   unless stated. Every return is OVER CASH, before fees.
+   ========================================================================== */
+const CBArb = (() => {
+  'use strict';
 
-  <div class="panel">
-    <h2 class="h-yellow">Costs & Frictions</h2>
-    <div class="r2">
-      <div class="ig"><label>Funding Cost (%)</label><input type="number" id="fundCost" value="5.0" step="0.25"></div>
-      <div class="ig"><label>Stock Borrow Cost (bps)</label><input type="number" id="borrowCost" value="50" step="10"></div>
-    </div>
-    <div class="r2">
-      <div class="ig"><label>Convert Bid-Ask (bps)</label><input type="number" id="convertBA" value="100" step="25"></div>
-      <div class="ig"><label>Rebalance Freq (days)</label><input type="number" id="rebalFreq" value="1" step="1"></div>
-    </div>
-    <div class="r2">
-      <div class="ig"><label>Transaction Cost (bps/trade)</label><input type="number" id="txCost" value="15" step="5"></div>
-      <div class="ig"><label>CDS Hedge Cost (bps)</label><input type="number" id="cdsCost" value="30" step="10"></div>
-    </div>
-    <div class="ig"><label>Rate Hedge Cost (bps)</label><input type="number" id="rateHedge" value="20" step="5"></div>
-  </div>
+  const DEFAULTS = Object.freeze({
+    // market & valuation
+    iv: 36, fv: 39, rv: 38, cs: 225, rerateHL: 24,
+    // book
+    lev: 3, n: 40, delta: 52, prem: 37, gamma: 0.6, vega: 0.4, dur: 3.8,
+    // hedging, costs & financing
+    rehedge: 1, stockTC: 5, borrow: 50, pb: 40, cbBA: 50, turnover: 1, cdsHedge: 0, cdsBasis: 30, rateCost: 10,
+    // new issues
+    niDisc: 1, niShare: 25,
+    // normal-regime risk
+    volvol: 25, ivNoise: 0.6, csVol: 20, idio: 8, dl: 25, jtd: 35,
+    // crises & margin
+    pCrisis: 20, crisisHL: 3, cheapen: 2, csMult: 1.25, rvMult: 1.3, haircut: 15, hairMult: 1.5, fireSale: 3,
+    // desk view only (they cancel out of the total)
+    cash: 3.7, cy: 1.1, divy: 1.4,
+    // simulation
+    paths: 5000, horizon: 12, seed: 42,
+  });
 
-  <div class="panel">
-    <h2 class="h-green">Simulation</h2>
-    <div class="r2">
-      <div class="ig"><label>MC Paths</label><input type="number" id="mcN" value="5000" step="1000"></div>
-      <div class="ig"><label>Horizon (months)</label><input type="number" id="mcH" value="12" step="3"></div>
-    </div>
-    <button class="btn btn-go" onclick="run()">Run Analysis</button>
-    <button class="btn btn-sec" onclick="runRegimes()">Compare Vol Regimes</button>
-  </div>
-</div>
+  const LIMITS = Object.freeze({
+    iv: [1, 150], fv: [1, 150], rv: [1, 200], cs: [0, 3000], rerateHL: [0, 600],
+    lev: [0.25, 15], n: [1, 1000], delta: [0, 100], prem: [0, 500], gamma: [0, 10], vega: [0, 5], dur: [0, 30],
+    rehedge: [1, 63], stockTC: [0, 200], borrow: [0, 5000], pb: [-100, 1000], cbBA: [0, 1000], turnover: [0, 10],
+    cdsHedge: [0, 100], cdsBasis: [-500, 1000], rateCost: [0, 500],
+    niDisc: [-10, 20], niShare: [0, 300],
+    volvol: [0, 150], ivNoise: [0, 20], csVol: [0, 200], idio: [0, 100], dl: [0, 100], jtd: [1, 100],
+    pCrisis: [0, 100], crisisHL: [0.25, 60], cheapen: [0, 50], csMult: [1, 10], rvMult: [0, 10],
+    haircut: [1, 100], hairMult: [1, 10], fireSale: [0, 50],
+    cash: [-5, 25], cy: [0, 25], divy: [0, 25],
+    paths: [200, 20000], horizon: [1, 60], seed: [0, 2147483647],
+  });
+  const INTEGER = new Set(['n', 'rehedge', 'paths', 'horizon', 'seed']);
 
-<!-- RIGHT -->
-<div>
-  <div class="top-cards">
-    <div class="tc"><div class="tl">Net Return (ann.)</div><div class="tv neu" id="k-ret">—</div></div>
-    <div class="tc"><div class="tl">Sharpe Ratio</div><div class="tv neu" id="k-sharpe">—</div></div>
-    <div class="tc"><div class="tl">Vol Cheapness</div><div class="tv neu" id="k-cheap">—</div></div>
-    <div class="tc"><div class="tl">Gamma P&L (%)</div><div class="tv neu" id="k-gamma">—</div></div>
-    <div class="tc"><div class="tl">Max Drawdown</div><div class="tv neu" id="k-dd">—</div></div>
-  </div>
+  // Fixed model constants, documented in the methodology notes.
+  const K = Object.freeze({
+    VOL_AR: 0.7,        // monthly persistence of log realised vol
+    SPREAD_HL: 12,      // months: mean reversion of spreads
+    SEV_CAP: 3,         // crisis severity ~ Exp(1), capped
+    BUFFER: 0.9,        // leverage held at ≤ 90% of the PB maximum
+    VOL_FLOOR: 0.02,    // implied vol floor
+    DAYS_PER_MONTH: 21,
+  });
 
-  <div class="top-cards" style="grid-template-columns:repeat(4,1fr)">
-    <div class="tc"><div class="tl">Carry (net)</div><div class="tv neu" id="k-carry">—</div></div>
-    <div class="tc"><div class="tl">Skew</div><div class="tv neu" id="k-skew">—</div></div>
-    <div class="tc"><div class="tl">Sortino</div><div class="tv neu" id="k-sort">—</div></div>
-    <div class="tc"><div class="tl">Win Rate</div><div class="tv neu" id="k-wr">—</div></div>
-  </div>
+  /** Coerce raw inputs (strings from the form, URL or tests) to clamped numbers; blanks take the default. */
+  function clean(raw = {}) {
+    const p = {};
+    for (const k of Object.keys(DEFAULTS)) {
+      const r = raw[k];
+      let v = r === '' || r == null ? NaN : Number(r);
+      if (!Number.isFinite(v)) v = DEFAULTS[k];
+      const [lo, hi] = LIMITS[k];
+      v = Math.min(hi, Math.max(lo, v));
+      p[k] = INTEGER.has(k) ? Math.round(v) : v;
+    }
+    return p;
+  }
 
-  <!-- Attribution -->
-  <div class="cg">
-    <div class="panel">
-      <h2 class="h-purple">P&L Attribution (annualized bps)</h2>
-      <table class="at"><thead><tr><th>Component</th><th style="text-align:right">bps</th><th style="text-align:right">% of gross</th></tr></thead>
-      <tbody id="attrBody"></tbody></table>
-    </div>
-    <div class="panel">
-      <h2 class="h-blue">Sensitivity Table — Net Return</h2>
-      <div id="sensTable"></div>
-    </div>
-  </div>
+  /** Book-level quantities derived from the inputs. */
+  function derive(p) {
+    const rho = 1 / (1 + p.prem / 100);                 // parity / CB price
+    const h = Math.min(1, (p.delta / 100) * rho);       // short stock notional per unit of CB MV
+    const d = 1 - h;                                    // debt share: the part that earns the spread
+    const G = p.gamma * rho;                            // cash gamma per unit of MV (ΔP/P ≈ ½·G·r²)
+    const nu = p.vega / 100;                            // ΔP/P per vol point
+    const iv = p.iv / 100, fv = p.fv / 100, rv = p.rv / 100, cs = p.cs / 1e4;
+    const kappa = p.rerateHL > 0 ? Math.LN2 / (p.rerateHL / 12) : 0;  // re-rating speed, per year
+    const hc = p.cdsHedge / 100;
+    const lambda0 = (p.dl / 100) * cs * d / (p.jtd / 100);           // default intensity per name, p.a.
+    const rehedgeCoef = (p.stockTC / 1e4) * G * Math.sqrt(2 / Math.PI) * Math.sqrt(252 / p.rehedge);
+    const Lmax = 100 / p.haircut;                       // PB maximum leverage
+    const L0 = Math.min(p.lev, K.BUFFER * Lmax);        // leverage actually run
+    const optLife = G > 0 && iv > 0 ? 100 * nu / (G * iv) : NaN;     // vega = G·σ·T per unit vol (Black–Scholes)
+    return { rho, h, d, G, nu, iv, fv, rv, cs, kappa, hc, lambda0, rehedgeCoef, Lmax, L0, optLife,
+      cheapness: 100 * nu * (fv - iv) };
+  }
 
-  <!-- Charts -->
-  <div class="cg">
-    <div class="cb"><h3>Monte Carlo — Cumulative Return Paths</h3><canvas id="chMC"></canvas></div>
-    <div class="cb"><h3>Monthly Return Distribution</h3><canvas id="chDist"></canvas></div>
-    <div class="cb"><h3>P&L Decomposition Over Time</h3><canvas id="chDecomp"></canvas></div>
-    <div class="cb"><h3>Vol Regime Comparison</h3><canvas id="chRegime"></canvas></div>
-    <div class="cb"><h3>Gamma P&L vs Realized Vol</h3><canvas id="chGammaVol"></canvas></div>
-    <div class="cb"><h3>Optimal Leverage vs Sharpe</h3><canvas id="chLevSharpe"></canvas></div>
-  </div>
-</div>
-</div>
-</div>
-<div class="footer">Convertible Bond Arbitrage Analyzer — Built for FX Baud — April 2026</div>
+  /** Carry model: closed-form expected return over cash in the normal regime (no crisis). */
+  function expectedReturn(p, D = derive(p), L = D.L0) {
+    const H = p.horizon / 12;
+    let avgIV2 = D.iv * D.iv, rerate = 0;
+    if (D.kappa > 0) {
+      const a = D.fv, b = D.iv - D.fv, k = D.kappa;
+      const e1 = (1 - Math.exp(-k * H)) / (k * H), e2 = (1 - Math.exp(-2 * k * H)) / (2 * k * H);
+      avgIV2 = a * a + 2 * a * b * e1 + b * b * e2;     // mean of σI(t)² along the re-rating path
+      rerate = 100 * D.nu * (D.fv - D.iv) * (1 - Math.exp(-k * H)) / H;
+    }
+    const c = {
+      gamma: 0.5 * D.G * D.rv * D.rv,
+      theta: -0.5 * D.G * avgIV2,
+      rerate,
+      carry: D.cs * D.d * (1 - D.hc),
+      defaults: -(p.dl / 100) * D.cs * D.d * (1 - D.hc),
+      newIssue: (p.niDisc / 100) * (p.niShare / 100),
+      rehedge: -D.rehedgeCoef * D.rv,
+      bidask: -(p.cbBA / 1e4) * p.turnover,
+      borrow: -(p.borrow / 1e4) * D.h,
+      cds: -(p.cdsBasis / 1e4) * D.d * D.hc,
+      rates: -(p.rateCost / 1e4) * D.d,
+    };
+    c.vol = c.gamma + c.theta;
+    const unlev = c.vol + c.rerate + c.carry + c.defaults + c.newIssue + c.rehedge + c.bidask + c.borrow + c.cds + c.rates;
+    const debit = Math.max(L * (1 - D.h) - 1, 0);
+    const fin = -(p.pb / 1e4) * debit;
+    return { c, unlev, L, debit, fin, nav: L * unlev + fin, avgIV: Math.sqrt(avgIV2), H };
+  }
+
+  /** Realised vol at which the carry-model NAV return is zero (0 = positive at any vol, NaN = no gamma). */
+  function breakevenVol(p, D = derive(p), L = D.L0) {
+    const er = expectedReturn(p, D, L);
+    if (!(D.G > 0) || !(L > 0)) return NaN;
+    const a = D.rehedgeCoef;                          // ER_u(σ) = ½·G·σ² − a·σ + C
+    const C = er.unlev - er.c.gamma - er.c.rehedge + er.fin / L;
+    const disc = a * a - 2 * D.G * C;
+    if (disc < 0) return 0;
+    return Math.max(0, (a + Math.sqrt(disc)) / D.G);
+  }
+
+  /** Desk view: same total, split into gamma / theta / coupon / dividends / cash leg (pricing-equation identity). */
+  function deskView(p, D = derive(p), er = expectedReturn(p, D)) {
+    const r = p.cash / 100, cy = p.cy / 100, q = p.divy / 100, b = p.borrow / 1e4;
+    const theta = r + D.cs * D.d - cy - (r - q) * D.h - 0.5 * D.G * er.avgIV * er.avgIV;
+    const rows = [
+      ['Gamma', 'gamma at realised vol', er.c.gamma],
+      ['Theta', 'time decay incl. bond accretion', theta],
+      ['Coupon', 'current yield', cy],
+      ['Dividends on the short', '−q·h', -q * D.h],
+      ['Cash leg', 'net long funded at cash: −r·(1 − h)', -r * (1 - D.h)],
+      ['Stock borrow', 'fee × h', -b * D.h],
+      ['CDS premium', '(spread + basis) × d × hedge ratio', -(D.cs + p.cdsBasis / 1e4) * D.d * D.hc],
+      ['Vega: re-rating', 'implied vol converging to fair', er.c.rerate],
+      ['Default losses', 'expected', er.c.defaults],
+      ['New-issue discount', '', er.c.newIssue],
+      ['Rehedging costs', 'Leland', er.c.rehedge],
+      ['CB bid-ask × turnover', '', er.c.bidask],
+      ['Rate hedge', '', er.c.rates],
+    ];
+    const total = rows.reduce((s, x) => s + x[2], 0);
+    return { rows, total, gap: total - er.unlev };
+  }
+
+  // ---------- random numbers: seeded mulberry32 streams, one per path ----------
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function mix(a, b) {
+    let h = Math.imul(a ^ 0x9E3779B9, 0x85EBCA6B) ^ Math.imul((b + 0x632BE5AB) | 0, 0xC2B2AE35);
+    h ^= h >>> 16; h = Math.imul(h, 0x7FEB352D); h ^= h >>> 15; h = Math.imul(h, 0x846CA68B); h ^= h >>> 16;
+    return h >>> 0;
+  }
+  function stream(seed, i) {
+    const u = mulberry32(mix(seed >>> 0, i));
+    let spare = null;
+    const n = () => {
+      if (spare !== null) { const s = spare; spare = null; return s; }
+      let x, y, r;
+      do { x = 2 * u() - 1; y = 2 * u() - 1; r = x * x + y * y; } while (r === 0 || r >= 1);
+      const f = Math.sqrt(-2 * Math.log(r) / r);
+      spare = y * f; return x * f;
+    };
+    return { u, n };
+  }
+  /** Poisson draw by inversion from one uniform (keeps the draw count fixed). */
+  function poisson(lam, u, cap) {
+    if (!(lam > 0)) return 0;
+    let k = 0, pk = Math.exp(-lam), F = pk;
+    while (u > F && k < cap) { k++; pk *= lam / k; F += pk; }
+    return k;
+  }
+
+  const SOURCES = ['vol', 'rerate', 'carry', 'spread', 'defaults', 'newIssue', 'rehedge', 'bidask', 'borrow', 'cds', 'rates', 'idio', 'financing', 'delever'];
+
+  /**
+   * Monthly Monte Carlo of the levered book.
+   * o: { lev, paths, months, seed, keepPaths, force }
+   *   force: a crisis imposed at a given month (scenarios), with its own shock sizes and decay:
+   *          { month = 0, severity = 1, cheapen, csMult, rvMult, hairMult, hl } (defaults: the inputs).
+   *          Random crises that follow keep the input parameters.
+   * Returns horizon returns R, per-path max drawdowns, monthly NAV returns and the mean contribution
+   * of each source in NAV units (they sum exactly to the mean horizon return).
+   */
+  function simulate(p, o = {}) {
+    const D = derive(p);
+    const P = o.paths ?? p.paths, M = o.months ?? p.horizon, seed = o.seed ?? p.seed;
+    const Lt = o.lev ?? p.lev;
+    const F = o.force ? { month: 0, severity: 1, cheapen: p.cheapen, csMult: p.csMult, rvMult: p.rvMult, hairMult: p.hairMult, hl: p.crisisHL, ...o.force } : null;
+    const dt = 1 / 12, sq = Math.sqrt(dt);
+    const G = D.G, nu100 = 100 * D.nu, rv2 = D.rv * D.rv, fv = D.fv, cs = D.cs, dur = p.dur;
+    const nuV = p.volvol / 100, sdV = nuV * Math.sqrt(1 - K.VOL_AR * K.VOL_AR), varAdj = 2 * nuV * nuV;
+    const aS = Math.pow(0.5, 1 / K.SPREAD_HL), aI = Math.exp(-D.kappa * dt), aZ = Math.pow(0.5, 1 / p.crisisHL);
+    const aF = F ? Math.pow(0.5, 1 / F.hl) : 0, rvF = F ? F.rvMult - 1 : 0, hmF = F ? F.hairMult - 1 : 0;
+    const pOn = 1 - Math.pow(1 - p.pCrisis / 100, dt);
+    const N = p.n, sqN = Math.sqrt(N);
+    const hedgeNoise = Math.sqrt(2 / Math.max(1, K.DAYS_PER_MONTH / p.rehedge)) / sqN;
+    const idioM = (p.idio / 100) * sq / sqN;
+    const ivN = p.ivNoise / 100, csVolSq = (p.csVol / 100) * sq, sFloor = 0.1 * cs;
+    const cred = D.d * (1 - D.hc), jtdN = (p.jtd / 100) / N * (1 - D.hc);
+    const lamM = cs > 0 ? D.lambda0 / cs * N * dt : 0;  // × spread = expected defaults in the book this month
+    const reh = D.rehedgeCoef * dt;
+    const m0 = p.haircut / 100, hm1 = p.hairMult - 1, rv1 = p.rvMult - 1;
+    const fs = p.fireSale / 100, halfBA = p.cbBA / 2e4, pbm = (p.pb / 1e4) * dt, oneMinusH = 1 - D.h;
+    // Sources that do not depend on the path: accumulated through their NAV weight.
+    const fixed = [(p.niDisc / 100) * (p.niShare / 100), -(p.cbBA / 1e4) * p.turnover, -(p.borrow / 1e4) * D.h,
+      -(p.cdsBasis / 1e4) * D.d * D.hc, -(p.rateCost / 1e4) * D.d].map(v => v * dt);
+    const fixedSum = fixed[0] + fixed[1] + fixed[2] + fixed[3] + fixed[4];
+    const L0 = Math.min(Lt, K.BUFFER * D.Lmax);
+    const acc = new Float64Array(SOURCES.length);       // indices follow SOURCES
+    const nav = o.keepPaths === false ? null : new Float64Array(P * (M + 1));
+    const R = new Float64Array(P), mdd = new Float64Array(P), mret = new Float64Array(P * M);
+    let nMargin = 0, nWipe = 0, nCrisis = 0, nDefaults = 0, wFixed = 0;
+
+    for (let i = 0; i < P; i++) {
+      const rnd = stream(seed, i), U = rnd.u, Z = rnd.n;
+      let x = nuV * Z(), sI = D.iv, s = cs, z = 0, zF = 0;
+      let L = L0, NAV = 1, peak = 1, dd = 0, margin = false, alive = true;
+      const row = i * (M + 1);
+      if (nav) nav[row] = 1;
+      for (let t = 0; t < M; t++) {
+        // Same draws every month whatever the parameters: common random numbers across runs.
+        const uOn = U(), uSev = U(), uDef = U(), uT1 = U(), uT2 = U();
+        const z1 = Z(), z2 = Z(), z3 = Z(), z4 = Z(), e0 = Z();
+        if (!alive) { if (nav) nav[row + t + 1] = 0; continue; }
+
+        // crisis onset: implied vol drops, spreads jump, stress intensity rises
+        const sI0 = sI, s0 = s;
+        if (F && t === F.month) {
+          nCrisis++; zF += F.severity;
+          sI = Math.max(K.VOL_FLOOR, sI - F.severity * F.cheapen / 100);
+          s *= Math.pow(F.csMult, F.severity);
+        } else if (uOn < pOn) {
+          const S = Math.min(-Math.log(1 - uSev), K.SEV_CAP);
+          nCrisis++; z += S;
+          sI = Math.max(K.VOL_FLOOR, sI - S * p.cheapen / 100);
+          s *= Math.pow(p.csMult, S);
+        }
+
+        // state for the month
+        const mrv = Math.max(0, 1 + rv1 * z + rvF * zF);
+        const v = rv2 * Math.exp(2 * x - varAdj) * mrv * mrv;      // realised variance; E[v] = rv² outside crises
+        const sI1 = Math.max(K.VOL_FLOOR, fv + (sI - fv) * aI + ivN * z2);
+        const s1 = Math.max(sFloor, cs + (s - cs) * aS + csVolSq * s * z3);
+        const nDef = lamM > 0 ? poisson(lamM * s, uDef, N) : 0;
+        nDefaults += nDef;
+        const t4 = e0 * Math.SQRT2 / Math.sqrt(Math.max(-2 * Math.log((1 - uT1) * (1 - uT2)), 1e-12)); // Student t(4), unit variance
+
+        // unlevered return by source, per unit of CB MV
+        const cVol = 0.5 * G * (v * (1 + hedgeNoise * z4) - sI * sI) * dt;
+        const cRer = nu100 * (sI1 - sI0);
+        const cCar = s * cred * dt;
+        const cSpr = -dur * cred * (s1 - s0);
+        const cDef = -nDef * jtdN;
+        const cReh = -reh * Math.sqrt(v);
+        const cIdi = idioM * t4;
+        const ru = cVol + cRer + cCar + cSpr + cDef + cReh + cIdi + fixedSum;
+
+        // levered NAV, financing and margin
+        const stress = 1 + hm1 * z + hmF * zF;
+        const fin = -pbm * stress * Math.max(L * oneMinusH - 1, 0);
+        const rN = L * ru + fin;
+        const w = NAV * L;
+        acc[0] += w * cVol; acc[1] += w * cRer; acc[2] += w * cCar; acc[3] += w * cSpr;
+        acc[4] += w * cDef; acc[6] += w * cReh; acc[11] += w * cIdi; acc[12] += NAV * fin;
+        wFixed += w;
+        const prev = NAV;
+        let NAV1 = NAV * (1 + rN);
+        if (NAV1 <= 0) {                                   // wiped out: limited liability
+          acc[13] -= NAV1; NAV1 = 0; alive = false; margin = true;
+        } else {
+          const Leff = L * (1 + ru) / (1 + rN), cap = 1 / (m0 * stress);
+          let L1, cost;
+          if (Leff > cap) { margin = true; L1 = K.BUFFER * cap; cost = fs * (Leff - L1); }
+          else { L1 = Math.min(Lt, K.BUFFER * cap); cost = halfBA * Math.abs(L1 - Leff); }
+          if (cost > 1) cost = 1;
+          acc[13] -= NAV1 * cost; NAV1 *= 1 - cost; L = L1;
+          if (NAV1 <= 0) alive = false;
+        }
+        NAV = NAV1;
+        mret[i * M + t] = prev > 0 ? NAV / prev - 1 : 0;
+        if (NAV > peak) peak = NAV;
+        if (peak > 0 && 1 - NAV / peak > dd) dd = 1 - NAV / peak;
+        if (nav) nav[row + t + 1] = NAV;
+
+        x = K.VOL_AR * x + sdV * z1; sI = sI1; s = s1; z *= aZ; zF *= aF;
+      }
+      R[i] = NAV - 1; mdd[i] = dd;
+      if (margin) nMargin++;
+      if (!alive) nWipe++;
+    }
+    [5, 7, 8, 9, 10].forEach((k, j) => { acc[k] = wFixed * fixed[j]; });
+    const out = {};
+    SOURCES.forEach((k, j) => { out[k] = acc[j] / P; });
+    return { D, P, M, L0, R, mdd, mret, nav, acc: out, nMargin, nWipe, nCrisis, nDefaults };
+  }
+
+  function quantile(sorted, q) {
+    const n = sorted.length; if (!n) return NaN;
+    const pos = (n - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos);
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+  }
+
+  /** Statistics of a simulation. All returns over cash. */
+  function summarize(sim) {
+    const { P, M, R, mdd, mret } = sim;
+    const sR = Float64Array.from(R).sort();
+    let mean = 0, elog = 0, loss = 0;
+    for (const r of R) { mean += r; elog += Math.log(Math.max(1 + r, 1e-9)); if (r < 0) loss++; }
+    mean /= P; elog /= P;
+    const es = a => { const n = Math.max(1, Math.floor(P * (1 - a))); let s = 0; for (let i = 0; i < n; i++) s += sR[i]; return -s / n; };
+    const n = mret.length;
+    let m1 = 0; for (let i = 0; i < n; i++) m1 += mret[i]; m1 /= n;
+    let m2 = 0, m3 = 0, m4 = 0, dn = 0;
+    for (let i = 0; i < n; i++) { const e = mret[i] - m1, e2 = e * e; m2 += e2; m3 += e2 * e; m4 += e2 * e2; if (mret[i] < 0) dn += mret[i] * mret[i]; }
+    m2 /= n; m3 /= n; m4 /= n; dn /= n;
+    const sd = Math.sqrt(m2), vol = sd * Math.sqrt(12);
+    const sDD = Float64Array.from(mdd).sort();
+    return {
+      mean, annMean: mean * 12 / M, median: quantile(sR, 0.5), p5: quantile(sR, 0.05), p95: quantile(sR, 0.95),
+      vol, sharpe: vol > 0 ? m1 * 12 / vol : NaN, sortino: dn > 0 ? m1 * 12 / (Math.sqrt(dn) * Math.sqrt(12)) : NaN,
+      skew: sd > 0 ? m3 / (sd * sd * sd) : 0, kurt: sd > 0 ? m4 / (m2 * m2) - 3 : 0,
+      var95: -quantile(sR, 0.05), var99: -quantile(sR, 0.01), es95: es(0.95), es99: es(0.99),
+      pLoss: loss / P, mddMed: quantile(sDD, 0.5), mddP95: quantile(sDD, 0.95),
+      pMargin: sim.nMargin / P, pWipe: sim.nWipe / P, elog,
+      crisesPerYear: sim.nCrisis / (P * M / 12), defaultsPerYear: sim.nDefaults / (P * M / 12),
+    };
+  }
+
+  /** Percentile bands of cumulative NAV return by month. */
+  function fan(sim, qs = [0.05, 0.25, 0.5, 0.75, 0.95]) {
+    const { P, M, nav } = sim;
+    const bands = qs.map(() => new Array(M + 1)), mean = new Array(M + 1), col = new Float64Array(P);
+    for (let t = 0; t <= M; t++) {
+      let s = 0;
+      for (let i = 0; i < P; i++) { col[i] = nav[i * (M + 1) + t] - 1; s += col[i]; }
+      mean[t] = s / P; col.sort();
+      qs.forEach((q, j) => { bands[j][t] = quantile(col, q); });
+    }
+    return { qs, bands, mean };
+  }
+
+  /** Histogram with nice, zero-aligned bins; tails beyond the 0.2 / 99.8th percentiles fold into the end bins. */
+  function histogram(values, target = 40) {
+    const s = Float64Array.from(values).sort();
+    let lo = quantile(s, 0.002), hi = quantile(s, 0.998);
+    if (!(hi > lo)) { lo -= 0.005; hi += 0.005; }
+    const raw = (hi - lo) / target, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    const w = (f >= 7.5 ? 10 : f >= 3.5 ? 5 : f >= 1.5 ? 2 : 1) * mag;
+    const start = Math.floor(lo / w) * w, nb = Math.max(1, Math.ceil((hi - start) / w));
+    const counts = new Array(nb).fill(0);
+    for (const v of values) { let k = Math.floor((v - start) / w); if (k < 0) k = 0; if (k >= nb) k = nb - 1; counts[k]++; }
+    return { edges: Array.from({ length: nb + 1 }, (_, i) => start + i * w), counts, total: values.length };
+  }
+
+  /** Leverage sweep on common random numbers. */
+  function leverageSweep(p, paths = 3000) {
+    const D = derive(p), cap = K.BUFFER * D.Lmax;
+    const top = Math.min(8, cap), set = new Set([+D.L0.toFixed(2)]);
+    for (let L = 1; L <= top + 1e-9; L += 0.5) set.add(L);
+    if (top < 1) set.add(+top.toFixed(2));
+    const levels = [...set].filter(L => L <= cap + 1e-9).sort((a, b) => a - b);
+    const rows = levels.map(L => ({ L, ...summarize(simulate(p, { lev: L, paths: Math.min(p.paths, paths), keepPaths: false })) }));
+    let best = rows[0];
+    for (const r of rows) if (r.elog > best.elog) best = r;
+    return { rows, best: best.L, cap };
+  }
+
+  const SCENARIOS = [
+    { id: 'base', name: 'Base case', note: 'current inputs, random crises' },
+    { id: 'calm', name: 'Calm year', note: 'realised vol −25%, no crisis', ov: p => ({ rv: p.rv * 0.75, pCrisis: 0 }) },
+    { id: 'busy', name: 'Volatile, orderly', note: 'realised vol +30%, no crisis', ov: p => ({ rv: p.rv * 1.3, pCrisis: 0 }) },
+    { id: 'tech', name: 'Technical cheapening', note: 'severity-1 crisis now, no realised-vol spike', force: { severity: 1, rvMult: 1 } },
+    { id: 'credit', name: 'Credit wave', note: 'spreads ×1.8 now, default losses doubled, no cheapening', ov: p => ({ dl: Math.min(100, 2 * p.dl) }), force: { severity: 1, csMult: 1.8, cheapen: 0, rvMult: 1 } },
+    { id: 'covid', name: 'Covid-type shock', note: 'severity 1.5 now, realised vol ×2, half-life 2 months', force: { severity: 1.5, rvMult: 2, hl: 2 } },
+    { id: 'gfc', name: 'GFC-type crisis', note: 'severity 3 now, 3 vol pts of cheapening per unit, hedge impaired (no vol help), half-life 9 months', force: { severity: K.SEV_CAP, cheapen: 3, rvMult: 1, hl: 9 } },
+  ];
+
+  function runScenarios(p, paths = 2000) {
+    return SCENARIOS.map(sc => {
+      const q = clean({ ...p, ...(sc.ov ? sc.ov(p) : {}) });
+      const st = summarize(simulate(q, { paths: Math.min(p.paths, paths), keepPaths: false, force: sc.force }));
+      return { id: sc.id, name: sc.name, note: sc.note, ...st };
+    });
+  }
+
+  return { DEFAULTS, LIMITS, K, SOURCES, SCENARIOS, clean, derive, expectedReturn, breakevenVol, deskView,
+    simulate, summarize, fan, histogram, leverageSweep, runScenarios, quantile, stream };
+})();
+if (typeof module === 'object' && module.exports) module.exports = CBArb;
+</script>
 
 <script>
-let C={};
-function dc(n){if(C[n]){C[n].destroy();delete C[n]}}
-const g=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+/* ============================================================================
+   UI: form, rendering and charts. All numbers come from CBArb (above).
+   ========================================================================== */
+(() => {
+  'use strict';
+  const E = CBArb;
+  const $ = (s, r = document) => r.querySelector(s);
 
-function P(){return{
-  realVol:+document.getElementById('realVol').value/100,
-  implVol:+document.getElementById('implVol').value/100,
-  rf:+document.getElementById('riskFree').value/100,
-  cs:+document.getElementById('creditSpread').value/10000,
-  eqRet:+document.getElementById('eqReturn').value/100,
-  vov:+document.getElementById('volOfVol').value/100,
-  nbPos:+document.getElementById('nbPos').value,
-  lev:+document.getElementById('lever').value,
-  cpn:+document.getElementById('coupon').value/100,
-  delta:+document.getElementById('avgDelta').value,
-  gamma:+document.getElementById('avgGamma').value,
-  vega:+document.getElementById('avgVega').value/100,
-  dur:+document.getElementById('avgDur').value,
-  theta:+document.getElementById('avgTheta').value/100,
-  fund:+document.getElementById('fundCost').value/100,
-  borrow:+document.getElementById('borrowCost').value/10000,
-  cba:+document.getElementById('convertBA').value/10000,
-  rebal:+document.getElementById('rebalFreq').value,
-  txc:+document.getElementById('txCost').value/10000,
-  cds:+document.getElementById('cdsCost').value/10000,
-  rh:+document.getElementById('rateHedge').value/10000,
-  mcN:+document.getElementById('mcN').value,
-  mcH:+document.getElementById('mcH').value,
-}}
-
-function calcAttr(p){
-  // Monthly components
-  const carry = (p.cpn - p.fund*(p.lev-1)/p.lev) * p.lev / 12;
-  const gammaPL = 0.5 * p.gamma * (p.realVol**2) * p.lev * 100 / 12; // simplified
-  const volCheap = (p.realVol - p.implVol); // positive = cheap vol = good
-  const vegaPL = p.vega * volCheap * p.lev / 12;
-  const thetaCost = p.theta * p.lev;
-  const borrowCost = p.borrow * p.delta * p.lev / 12;
-  const fundingCost = p.fund * (p.lev - 1) / 12;
-  const txCosts = p.txc * (252/p.rebal) * p.lev / 12 / 12; // annualized then monthly
-  const cdsCost = p.cds * p.lev / 12;
-  const rateHedge = p.rh * p.lev / 12;
-  const creditAlpha = p.cs * 0.15 * p.lev / 12; // assume 15% of spread captured
-  const bidAskDrag = p.cba * p.lev * 0.5 / 12; // half the BA as initial cost amortized
-
-  return {carry,gammaPL,vegaPL,thetaCost,borrowCost,fundingCost,txCosts,cdsCost,rateHedge,creditAlpha,bidAskDrag};
-}
-
-function simPath(p,horizon){
-  const a = calcAttr(p);
-  const baseVol = 0.008 * p.lev / Math.sqrt(p.nbPos);
-  const rets=[], decomp={gamma:[],carry:[],vol:[],credit:[],costs:[]};
-
-  for(let m=0;m<horizon;m++){
-    // Stochastic vol
-    const volShock = g() * p.vov / Math.sqrt(12);
-    const realizedVol = Math.max(0.05, p.realVol + volShock);
-
-    // Gamma P&L scales with realized vol squared
-    const gPL = 0.5 * p.gamma * (realizedVol**2) * p.lev * 100 / 12;
-
-    // Vega P&L from vol moves
-    const vPL = p.vega * (realizedVol - p.implVol) * p.lev / 12;
-
-    // Equity noise (residual after delta hedge)
-    const eqNoise = g() * 0.003 * p.lev * Math.sqrt(1/p.nbPos);
-
-    // Credit event risk
-    const creditEvent = Math.random() < 0.003 ? -0.03 * p.lev / p.nbPos : 0;
-
-    // Carry
-    const carryM = a.carry;
-
-    // Total costs
-    const costsM = a.thetaCost + a.borrowCost + a.fundingCost + a.txCosts + a.cdsCost + a.rateHedge + a.bidAskDrag;
-
-    // Credit alpha
-    const creditM = a.creditAlpha + creditEvent;
-
-    // Noise
-    const noise = g() * baseVol;
-
-    const totalM = carryM + gPL + vPL + creditM - costsM + eqNoise + noise;
-    rets.push(totalM);
-    decomp.gamma.push(gPL);
-    decomp.carry.push(carryM);
-    decomp.vol.push(vPL);
-    decomp.credit.push(creditM);
-    decomp.costs.push(-costsM);
+  // ---------- formatting ----------
+  function num(v, d = 1) {
+    if (!Number.isFinite(v)) return '—';
+    const s = Math.abs(v) < 0.5 * Math.pow(10, -d) ? (0).toFixed(d) : v.toFixed(d);
+    return s.replace('-', '−');
   }
-  return {rets,decomp};
-}
+  const pct = (v, d = 1, sign = false) => Number.isFinite(v) ? (sign && v * 100 >= 0.5 * Math.pow(10, -d) ? '+' : '') + num(v * 100, d) + '%' : '—';
+  const bp = v => Number.isFinite(v) ? (Math.round(v * 1e4) > 0 ? '+' : '') + num(v * 1e4, 0) : '—';
+  const xL = v => { const r = Math.round(v * 100) / 100; return num(r, Number.isInteger(r) ? 0 : Number.isInteger(Math.round(r * 100) / 10) ? 1 : 2) + '×'; };
+  const signCls = v => !Number.isFinite(v) || Math.abs(v) < 5e-5 ? '' : v > 0 ? 'erpos' : 'erneg';
 
-function stats(rets){
-  const n=rets.length,mean=rets.reduce((a,b)=>a+b,0)/n;
-  const v=rets.reduce((a,b)=>a+(b-mean)**2,0)/n,s=Math.sqrt(v);
-  const ann=mean*12,annS=s*Math.sqrt(12);
-  const sharpe=annS>0?ann/annS:0;
-  const down=rets.filter(r=>r<0);
-  const dV=down.length>0?down.reduce((a,b)=>a+b*b,0)/down.length:.0001;
-  const sortino=mean*12/(Math.sqrt(dV)*Math.sqrt(12));
-  const skew=s>0?rets.reduce((a,b)=>a+((b-mean)/s)**3,0)/n:0;
-  const wr=rets.filter(r=>r>0).length/n;
-  // Max DD
-  let peak=1,mdd=0,cum=1;
-  for(const r of rets){cum*=(1+r);peak=Math.max(peak,cum);mdd=Math.max(mdd,(peak-cum)/peak)}
-  return {ann,annS,sharpe,sortino,skew,wr,mdd};
-}
-
-function run(){
-  const p=P();
-  const allRets=[],allDecomp={gamma:[],carry:[],vol:[],credit:[],costs:[]};
-  const paths=[];
-
-  for(let i=0;i<p.mcN;i++){
-    const {rets,decomp}=simPath(p,p.mcH);
-    allRets.push(rets);
-    if(i<60) paths.push(rets);
-    allRets.push(rets);
-    Object.keys(decomp).forEach(k=>{decomp[k].forEach((v,j)=>{if(!allDecomp[k][j])allDecomp[k][j]=[];allDecomp[k].push(v)})});
-  }
-
-  const flat=allRets.flat();
-  const m=stats(flat);
-  const a=calcAttr(p);
-  const volCheap=p.realVol-p.implVol;
-
-  // KPIs
-  const fmt=(v,d=1)=>(v*100).toFixed(d)+'%';
-  const sk=(id,v,c)=>{const e=document.getElementById(id);e.textContent=v;e.className='tv '+c};
-  sk('k-ret',fmt(m.ann),m.ann>0?'pos':'neg');
-  sk('k-sharpe',m.sharpe.toFixed(2),m.sharpe>1?'pos':m.sharpe>.5?'warn':'neg');
-  sk('k-cheap',(volCheap*100).toFixed(1)+'pts',volCheap>0?'pos':volCheap>-3?'warn':'neg');
-
-  const gammaBps=a.gammaPL*12*10000;
-  sk('k-gamma',(gammaBps/100).toFixed(1)+'%',gammaBps>0?'pos':'neg');
-  sk('k-dd','-'+fmt(m.mdd),m.mdd<.03?'pos':m.mdd<.06?'warn':'neg');
-
-  const netCarry=(a.carry-a.thetaCost-a.fundingCost)*12;
-  sk('k-carry',fmt(netCarry),netCarry>0?'pos':netCarry>-0.02?'warn':'neg');
-  sk('k-skew',m.skew.toFixed(2),m.skew>0?'pos':m.skew>-.3?'warn':'neg');
-  sk('k-sort',m.sortino.toFixed(2),m.sortino>1.5?'pos':m.sortino>.8?'warn':'neg');
-  sk('k-wr',fmt(m.wr),m.wr>.6?'pos':'warn');
-
-  // Attribution table
-  const items=[
-    {n:'Gamma P&L (rebalancing)',b:a.gammaPL*12*10000},
-    {n:'Vega P&L (vol cheapness)',b:a.vegaPL*12*10000},
-    {n:'Carry (coupon income)',b:a.carry*12*10000},
-    {n:'Credit Alpha',b:a.creditAlpha*12*10000},
-    {n:'Theta Decay',b:-a.thetaCost*12*10000},
-    {n:'Funding Cost',b:-a.fundingCost*12*10000},
-    {n:'Stock Borrow',b:-a.borrowCost*12*10000},
-    {n:'Transaction Costs',b:-a.txCosts*12*10000},
-    {n:'CDS Hedge',b:-a.cdsCost*12*10000},
-    {n:'Rate Hedge',b:-a.rateHedge*12*10000},
-    {n:'Bid-Ask Drag',b:-a.bidAskDrag*12*10000},
+  // ---------- inputs ----------
+  const GROUPS = [
+    { id: 'mkt', title: 'Market & valuation', open: true, fields: [
+      ['iv', 'CB implied vol', '%', 0.5, 'Implied vol of the converts (book average, single stock). Theta is paid at this vol.'],
+      ['fv', 'Fair vol', '%', 0.5, 'Vol at which the CBs would be fairly priced, e.g. FTSE input vol or listed-option implied. Cheapness = vega × (fair − implied).'],
+      ['rv', 'Expected realised vol', '%', 0.5, 'Root-mean-square realised vol of the underlying stocks over the horizon (single names, not the index). Gamma is collected at this vol.'],
+      ['cs', 'Credit spread', 'bp', 5, 'Average spread of the bond floors. The debt share of each CB earns it and carries its risk.'],
+      ['rerateHL', 'Re-rating half-life', 'months', 1, 'How fast implied vol converges to fair vol by mark-to-market. 0 = never: cheapness is then only monetised through gamma.'],
+    ] },
+    { id: 'book', title: 'Book', open: true, fields: [
+      ['lev', 'Leverage', '× NAV', 0.25, 'Long CB market value ÷ NAV. Held at no more than 90% of the PB maximum (1 ÷ haircut).'],
+      ['n', 'Positions', 'lines', 5, 'Number of equally weighted lines. Diversifies idiosyncratic noise and defaults, not crises.'],
+      ['delta', 'Delta', '% of parity', 1, 'Average CB delta. Short stock per unit of CB MV = delta × parity ÷ price.'],
+      ['prem', 'Conversion premium', '%', 1, 'Average premium over parity: parity ÷ price = 1 ÷ (1 + premium).'],
+      ['gamma', 'Gamma', 'Δ pts per 1%', 0.05, 'Change in delta (in points) for a 1% stock move, FTSE convention.'],
+      ['vega', 'Vega', '% per vol pt', 0.05, 'CB price change, in % of price, for one vol point.'],
+      ['dur', 'Credit duration', 'years', 0.1, 'Spread duration of the bond floor, applied to the debt share.'],
+    ] },
+    { id: 'cost', title: 'Hedging, costs & financing', open: true, fields: [
+      ['rehedge', 'Rehedge every', 'trading days', 1, 'Delta rehedging interval. Shorter = more cost (Leland), less hedging noise.'],
+      ['stockTC', 'Stock trading cost', 'bp per trade', 1, 'One-way cost of a rehedge trade: commission, half-spread and impact.'],
+      ['borrow', 'Stock borrow fee', 'bp p.a.', 5, 'Fee on the short stock notional, rebate haircut included.'],
+      ['pb', 'PB financing spread', 'bp over cash', 5, 'Spread over cash on the net debit: leverage × (1 − hedge ratio) − 1 per unit of NAV.'],
+      ['cbBA', 'CB bid-ask', 'bp', 5, 'Full bid-ask spread of the converts, paid once per round trip.'],
+      ['turnover', 'Book turnover', '× p.a.', 0.1, 'Share of the book sold and replaced each year.'],
+      ['cdsHedge', 'CDS hedge ratio', '% of credit', 5, 'Share of the credit exposure (debt share) protected with CDS: removes that share of carry, spread risk and default losses.'],
+      ['cdsBasis', 'CDS cost over spread', 'bp p.a.', 5, 'Running CDS cost above the bond spread (basis and bid-ask), on the protected notional.'],
+      ['rateCost', 'Rate hedge cost', 'bp p.a.', 1, 'Cost of keeping rates hedged, on the debt share. Rates are assumed fully hedged.'],
+    ] },
+    { id: 'ni', title: 'New issues', open: false, fields: [
+      ['niDisc', 'New-issue discount', '% of price', 0.25, 'Average cheapness at which new issues are allocated: a one-off gain.'],
+      ['niShare', 'New-issue allocations', '% of book p.a.', 5, 'Share of the book bought in new issues each year.'],
+    ] },
+    { id: 'risk', title: 'Normal-regime risk', open: false, fields: [
+      ['volvol', 'Vol of realised vol', '%', 5, 'Dispersion of log realised vol around its expected level (monthly AR(1), persistence 0.7).'],
+      ['ivNoise', 'Valuation noise', 'vol pts / month', 0.1, 'Monthly noise on CB implied vol: systematic cheapening or richening of the market.'],
+      ['csVol', 'Spread vol', '% p.a.', 5, 'Proportional volatility of credit spreads (systematic).'],
+      ['idio', 'Idiosyncratic vol', '% p.a. per line', 0.5, 'Residual noise per line (valuation, events, hedge slippage), fat-tailed, diversified over the positions.'],
+      ['dl', 'Default loss', '% of spread', 5, 'Expected default losses as a share of the spread: carry net of defaults = spread × debt share × (1 − default loss).'],
+      ['jtd', 'Jump-to-default loss', '% of line', 5, 'Loss on a hedged line when its issuer defaults: CB to recovery, net of the gain on the short stock.'],
+    ] },
+    { id: 'crisis', title: 'Crises & margin', open: false, fields: [
+      ['pCrisis', 'Crisis probability', '% p.a.', 1, 'Probability that a stress episode starts within a year. Severity is exponential (mean 1, capped at 3).'],
+      ['crisisHL', 'Crisis half-life', 'months', 0.5, 'Decay of the realised-vol, haircut and PB-spread stress after onset.'],
+      ['cheapen', 'Cheapening at onset', 'vol pts × severity', 0.5, 'Drop in CB implied vol when a crisis hits (forced selling). Recovers through re-rating.'],
+      ['csMult', 'Spread widening', '× ^ severity', 0.05, 'Spreads are multiplied by this factor to the power of the severity, then mean-revert (half-life 12 months).'],
+      ['rvMult', 'Realised vol in crisis', '× at severity 1', 0.05, 'Realised vol multiplier 1 + (x − 1) × severity at onset, then decays. Long gamma earns it back in part.'],
+      ['haircut', 'PB haircut', '% of MV', 0.5, 'Margin on the hedged book in normal times. Maximum leverage = 1 ÷ haircut.'],
+      ['hairMult', 'Haircut in crisis', '× at severity 1', 0.1, 'Haircut and PB-spread multiplier 1 + (x − 1) × severity, then decays. Above the new maximum, sales are forced.'],
+      ['fireSale', 'Forced-sale cost', '% of MV sold', 0.5, 'Extra discount paid on what is sold under a margin call.'],
+    ] },
+    { id: 'desk', title: 'Desk P&L view', open: false, fields: [
+      ['cash', 'Cash rate', '%', 0.05, 'Only splits the P&L into gamma, theta, coupon and financing. The total does not depend on it.'],
+      ['cy', 'Current yield', '%', 0.1, 'Coupon ÷ CB price. Offset by theta: it does not change the total.'],
+      ['divy', 'Dividend yield', '%', 0.1, 'Paid on the short stock; priced into the CB, so also offset by theta.'],
+    ] },
+    { id: 'sim', title: 'Simulation', open: false, fields: [
+      ['paths', 'Paths', '#', 1000, 'Monte Carlo paths. The leverage sweep and the scenarios use up to 3,000 and 2,000.'],
+      ['horizon', 'Horizon', 'months', 1, 'Simulation horizon. Annualised figures are simple: horizon return × 12 ÷ months.'],
+      ['seed', 'Seed', '#', 1, 'Same inputs and same seed give the same results.'],
+    ] },
   ];
-  const gross=items.filter(i=>i.b>0).reduce((a,i)=>a+i.b,0);
-  const net=items.reduce((a,i)=>a+i.b,0);
-  items.push({n:'NET RETURN',b:net});
+  const KEYS = GROUPS.flatMap(g => g.fields.map(f => f[0]));
+  const inputs = {};
 
-  document.getElementById('attrBody').innerHTML=items.map(i=>{
-    const c=i.b>=0?'pos':'neg',bold=i.n==='NET RETURN'?'font-weight:700;border-top:2px solid #2d333b':'';
-    return`<tr style="${bold}"><td>${i.n}</td><td class="n ${c}">${i.b>=0?'+':''}${i.b.toFixed(0)}</td><td class="n">${gross>0?(i.b/gross*100).toFixed(1)+'%':'-'}</td></tr>`;
-  }).join('');
-
-  // Sensitivity table: Net Return for different RealVol x Leverage combos
-  const vols=[12,16,20,24,28,32,36];
-  const levs=[1.5,2,2.5,3,3.5,4,5];
-  let html='<table class="at"><thead><tr><th>RealVol \\ Lev</th>';
-  levs.forEach(l=>html+=`<th style="text-align:right">${l}x</th>`);
-  html+='</tr></thead><tbody>';
-  vols.forEach(v=>{
-    html+=`<tr><td style="font-weight:600">${v}%</td>`;
-    levs.forEach(l=>{
-      const pp={...p,realVol:v/100,lev:l};
-      const aa=calcAttr(pp);
-      const gPL=0.5*pp.gamma*(pp.realVol**2)*pp.lev*100;
-      const vPL=pp.vega*(pp.realVol-pp.implVol)*pp.lev;
-      const tot=(aa.carry+gPL/12+vPL/12+aa.creditAlpha-aa.thetaCost-aa.borrowCost-aa.fundingCost-aa.txCosts-aa.cdsCost-aa.rateHedge-aa.bidAskDrag)*12;
-      const c=tot>0?'pos':'neg';
-      html+=`<td class="n ${c}">${(tot*100).toFixed(1)}%</td>`;
-    });
-    html+='</tr>';
-  });
-  html+='</tbody></table>';
-  document.getElementById('sensTable').innerHTML=html;
-
-  // MC Chart
-  const labels=Array.from({length:p.mcH+1},(_,i)=>'M'+i);
-  function medPath(sims){
-    return labels.map((_,i)=>{
-      const v=sims.map(s=>{let c=1;for(let j=0;j<i;j++)c*=(1+s[j]);return c}).sort((a,b)=>a-b);
-      return v[Math.floor(v.length/2)];
-    });
+  function buildForm() {
+    const form = $('#form'), narrow = matchMedia('(max-width: 980px)').matches;  // on a phone, inputs sit above the results: open one group only
+    for (const g of GROUPS) {
+      const det = document.createElement('details');
+      det.className = 'grp'; det.open = g.open && (!narrow || g.id === 'mkt');
+      const sum = document.createElement('summary'); sum.textContent = g.title; det.appendChild(sum);
+      const box = document.createElement('div'); box.className = 'fields';
+      for (const [k, label, unit, step, help] of g.fields) {
+        const w = document.createElement('div'); w.className = 'fld';
+        const lab = document.createElement('label'); lab.htmlFor = 'in-' + k; lab.title = help;
+        const u = document.createElement('span'); u.className = 'u'; u.textContent = unit;
+        lab.append(label + ' ', u);
+        const inp = document.createElement('input');
+        Object.assign(inp, { type: 'number', id: 'in-' + k, name: k, step, inputMode: 'decimal' });
+        inp.min = E.LIMITS[k][0]; inp.max = E.LIMITS[k][1];
+        inp.setAttribute('aria-describedby', 'help-' + k);
+        const hp = document.createElement('div'); hp.className = 'help'; hp.id = 'help-' + k; hp.textContent = help;
+        w.append(lab, inp, hp); box.appendChild(w);
+        inputs[k] = inp;
+      }
+      if (g.id === 'sim') {
+        const act = document.createElement('div'); act.className = 'grp-actions';
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = 'New random seed';
+        b.addEventListener('click', () => { inputs.seed.value = Math.floor(Math.random() * 1e6); schedule(0); });
+        act.appendChild(b); box.appendChild(act);
+      }
+      det.appendChild(box); form.appendChild(det);
+    }
+    form.addEventListener('input', () => schedule());
+    form.addEventListener('change', () => schedule(0));
   }
-  const p5=labels.map((_,i)=>{const v=paths.map(s=>{let c=1;for(let j=0;j<i;j++)c*=(1+s[j]);return c}).sort((a,b)=>a-b);return v[Math.floor(v.length*.05)]});
-  const p95=labels.map((_,i)=>{const v=paths.map(s=>{let c=1;for(let j=0;j<i;j++)c*=(1+s[j]);return c}).sort((a,b)=>a-b);return v[Math.floor(v.length*.95)]});
+  const readInputs = () => Object.fromEntries(KEYS.map(k => [k, inputs[k].value]));
+  function writeInputs(p) { for (const k of KEYS) inputs[k].value = p[k]; }
+  function markChanged(p) { for (const k of KEYS) inputs[k].parentElement.classList.toggle('changed', p[k] !== E.DEFAULTS[k]); }
 
-  dc('mc');
-  C.mc=new Chart(document.getElementById('chMC'),{type:'line',data:{labels,datasets:[
-    ...paths.slice(0,40).map(s=>{let c=1;const d=[1,...s.map(r=>{c*=(1+r);return c})];return{data:d,borderColor:'rgba(210,168,255,.07)',borderWidth:1,pointRadius:0,tension:.3}}),
-    {data:medPath(paths),borderColor:'#d2a8ff',borderWidth:2.5,pointRadius:0,tension:.3,label:'Median'},
-    {data:p5,borderColor:'#f85149',borderWidth:1.5,borderDash:[4,4],pointRadius:0,tension:.3,label:'5th pctile'},
-    {data:p95,borderColor:'#3fb950',borderWidth:1.5,borderDash:[4,4],pointRadius:0,tension:.3,label:'95th pctile'},
-  ]},options:{responsive:true,plugins:{legend:{labels:{color:'#8b949e',filter:i=>i.text}}},scales:{x:{ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}},y:{ticks:{color:'#8b949e',callback:v=>((v-1)*100).toFixed(0)+'%'},grid:{color:'#1a1e28'}}}}});
-
-  // Distribution
-  const bins=35,mn=Math.min(...flat),mx=Math.max(...flat),bw=(mx-mn)/bins;
-  const hist=Array(bins).fill(0);
-  flat.forEach(r=>{const i=Math.min(Math.floor((r-mn)/bw),bins-1);hist[i]++});
-  const bl=Array.from({length:bins},(_,i)=>((mn+i*bw)*100).toFixed(1));
-  dc('dist');
-  C.dist=new Chart(document.getElementById('chDist'),{type:'bar',data:{labels:bl,datasets:[
-    {data:hist,backgroundColor:hist.map((_,i)=>(mn+i*bw)>=0?'rgba(210,168,255,.5)':'rgba(248,81,73,.5)'),borderWidth:0}
-  ]},options:{responsive:true,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#8b949e',maxTicksLimit:8,callback:(v,i)=>i%5===0?bl[i]+'%':''},grid:{display:false}},y:{ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}}}}});
-
-  // Decomp stacked area
-  const sampleSim=paths[0];
-  const {decomp:d0}=simPath(p,p.mcH);
-  const cumG=[],cumCa=[],cumV=[],cumCr=[],cumCo=[];
-  let sg=0,sca=0,sv=0,scr=0,sco=0;
-  for(let i=0;i<p.mcH;i++){
-    sg+=d0.gamma[i]||0;cumG.push(sg*100);
-    sca+=(d0.carry[i]||0);cumCa.push(sca*100);
-    sv+=(d0.vol[i]||0);cumV.push(sv*100);
-    scr+=(d0.credit[i]||0);cumCr.push(scr*100);
-    sco+=(d0.costs[i]||0);cumCo.push(sco*100);
+  // URL hash keeps the non-default inputs, so a scenario can be shared as a link.
+  function readHash() {
+    const out = {};
+    for (const kv of location.hash.replace(/^#/, '').split('&')) {
+      const [k, v] = kv.split('=');
+      if (k && k in E.DEFAULTS && v !== undefined) out[k] = decodeURIComponent(v);
+    }
+    return out;
   }
-  dc('decomp');
-  C.decomp=new Chart(document.getElementById('chDecomp'),{type:'line',data:{labels:labels.slice(1),datasets:[
-    {data:cumG,borderColor:'#d2a8ff',backgroundColor:'rgba(210,168,255,.15)',fill:true,borderWidth:2,pointRadius:0,tension:.3,label:'Gamma'},
-    {data:cumCa,borderColor:'#58a6ff',backgroundColor:'rgba(88,166,255,.1)',fill:true,borderWidth:2,pointRadius:0,tension:.3,label:'Carry'},
-    {data:cumV,borderColor:'#3fb950',backgroundColor:'rgba(63,185,80,.1)',fill:true,borderWidth:2,pointRadius:0,tension:.3,label:'Vega'},
-    {data:cumCr,borderColor:'#d29922',backgroundColor:'rgba(210,153,34,.1)',fill:true,borderWidth:2,pointRadius:0,tension:.3,label:'Credit'},
-    {data:cumCo,borderColor:'#f85149',backgroundColor:'rgba(248,81,73,.1)',fill:true,borderWidth:2,pointRadius:0,tension:.3,label:'Costs'},
-  ]},options:{responsive:true,plugins:{legend:{labels:{color:'#8b949e'}}},scales:{x:{ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}},y:{ticks:{color:'#8b949e',callback:v=>v.toFixed(1)+'%'},grid:{color:'#1a1e28'}}}}});
-
-  // Gamma PL vs Realized Vol scatter
-  const gammaVolData=[];
-  for(let rv=8;rv<=45;rv+=1){
-    const gpl=0.5*p.gamma*(rv/100)**2*p.lev*100*12;
-    const costs=(a.thetaCost+a.borrowCost+a.fundingCost+a.txCosts+a.cdsCost+a.rateHedge+a.bidAskDrag)*12;
-    gammaVolData.push({x:rv,y:(gpl-costs*100)*1});
+  function writeHash(p) {
+    const s = KEYS.filter(k => p[k] !== E.DEFAULTS[k]).map(k => `${k}=${p[k]}`).join('&');
+    history.replaceState(null, '', s ? '#' + s : location.pathname + location.search);
   }
-  dc('gvol');
-  C.gvol=new Chart(document.getElementById('chGammaVol'),{type:'scatter',data:{datasets:[
-    {data:gammaVolData,borderColor:'#d2a8ff',backgroundColor:'rgba(210,168,255,.3)',pointRadius:2,showLine:true,tension:.3,label:'Gamma P&L net of costs'},
-    {data:[{x:p.realVol*100,y:gammaVolData.find(d=>d.x===Math.round(p.realVol*100))?.y||0}],pointRadius:8,pointBackgroundColor:'#3fb950',label:'Current regime'}
-  ]},options:{responsive:true,plugins:{legend:{labels:{color:'#8b949e'}}},scales:{x:{title:{display:true,text:'Realized Vol (%)',color:'#8b949e'},ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}},y:{title:{display:true,text:'Net Gamma P&L (bps ann.)',color:'#8b949e'},ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}}}}});
 
-  // Optimal leverage
-  const levArr=[1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,6];
-  const levSharpes=levArr.map(l=>{
-    const pp={...p,lev:l};const sims=[];
-    for(let i=0;i<800;i++){const{rets}=simPath(pp,12);sims.push(...rets)}
-    return stats(sims).sharpe;
-  });
-  dc('lev');
-  C.lev=new Chart(document.getElementById('chLevSharpe'),{type:'line',data:{labels:levArr.map(l=>l+'x'),datasets:[
-    {data:levSharpes,borderColor:'#d29922',borderWidth:2.5,pointRadius:4,pointBackgroundColor:'#d29922',tension:.3,label:'Sharpe'},
-    {data:levArr.map(l=>l===p.lev?levSharpes[levArr.indexOf(l)]:null),pointRadius:10,pointBackgroundColor:'#3fb950',showLine:false,label:'Current'}
-  ]},options:{responsive:true,plugins:{legend:{labels:{color:'#8b949e'}}},scales:{x:{title:{display:true,text:'Gross Leverage',color:'#8b949e'},ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}},y:{title:{display:true,text:'Sharpe Ratio',color:'#8b949e'},ticks:{color:'#8b949e'},grid:{color:'#1a1e28'}}}}});
-}
+  // ---------- run ----------
+  let timer = 0, gen = 0, last = null;
+  function schedule(delay = 250) { clearTimeout(timer); timer = setTimeout(run, delay); }
 
-function runRegimes(){
-  const p=P();
-  const regimes=[
-    {name:'Low Vol\n(RV 12%)',rv:12,iv:10,col:'#8b949e'},
-    {name:'Normal\n(RV 18%)',rv:18,iv:16,col:'#58a6ff'},
-    {name:'Elevated\n(RV 25%)',rv:25,iv:20,col:'#d2a8ff'},
-    {name:'High Vol\n(RV 32%)',rv:32,iv:25,col:'#d29922'},
-    {name:'Crisis\n(RV 45%)',rv:45,iv:30,col:'#f85149'},
-    {name:'Vol Crush\n(RV 10%, IV 15%)',rv:10,iv:15,col:'#3d444d'},
+  function run() {
+    const g = ++gen;
+    const p = E.clean(readInputs());
+    writeHash(p); markChanged(p);
+    $('#out').classList.add('busy');
+    const D = E.derive(p), er = E.expectedReturn(p, D);
+    const sim = E.simulate(p), st = E.summarize(sim);
+    last = { p, D, er, sim, st, fan: E.fan(sim), hist: E.histogram(sim.R), sweep: null, scen: null, be: E.breakevenVol(p, D) };
+    renderAll();
+    // The sweep and the scenarios are heavier: render them on the next ticks, dropping stale runs.
+    setTimeout(() => {
+      if (g !== gen) return;
+      last.sweep = E.leverageSweep(p);
+      renderTiles(); renderLeverage();
+      setTimeout(() => {
+        if (g !== gen) return;
+        last.scen = E.runScenarios(p);
+        renderScenarios();
+        $('#out').classList.remove('busy');
+      }, 0);
+    }, 0);
+  }
+
+  function renderAll() {
+    renderWarnings(); renderTiles(); renderAttribution(); renderBook(); renderFan(); renderHist();
+    renderBreakeven(); renderHeat(); renderDesk();
+    if (last.sweep) renderLeverage();
+    if (last.scen) renderScenarios();
+  }
+
+  // ---------- warnings ----------
+  function renderWarnings() {
+    const { p, D, st } = last, w = [];
+    if (p.lev > D.L0 + 1e-9) w.push(['Leverage capped', `Target ${xL(p.lev)} is above 90% of the PB maximum (1 ÷ ${num(p.haircut, 1)}% haircut = ${xL(D.Lmax)}): the book runs at ${xL(D.L0)}.`]);
+    if (D.h >= 1) w.push(['Hedge ratio', 'Delta × parity ÷ price ≥ 100%: debt share clipped to 0 (no credit carry).']);
+    if (Number.isFinite(D.optLife) && (D.optLife < 0.25 || D.optLife > 10)) w.push(['Greeks', `Vega and gamma imply an option life of ${num(D.optLife, 1)} years (vega ≈ cash gamma × implied vol × life). Check the two inputs.`]);
+    if (p.paths < 1000) w.push(['Precision', 'Fewer than 1,000 paths: tail statistics (ES 99%, drawdown, margin calls) are noisy.']);
+    if (st.pWipe > 0) w.push(['Wipe-out', `${pct(st.pWipe, 2)} of paths lose the whole NAV.`]);
+    $('#warnings').replaceChildren(...w.map(([t, m]) => { const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = t + '.'; d.append(b, ' ', m); return d; }));
+  }
+
+  // ---------- tiles ----------
+  function tile(label, value, sub, hero) {
+    return `<div class="tile${hero ? ' hero' : ''}"><div class="eyebrow">${label}</div><div class="v">${value}</div><div class="d">${sub}</div></div>`;
+  }
+  function renderTiles() {
+    const { p, D, er, st, be, sweep } = last, H = p.horizon;
+    const hz = H === 12 ? '12-month' : `${H}-month`;
+    const drag = st.annMean - er.nav;
+    $('#tiles').innerHTML = [
+      tile('Expected return over cash', pct(st.annMean, 1, true), `p.a. on NAV at ${xL(D.L0)}, Monte Carlo · carry model ${pct(er.nav, 1, true)}, crisis &amp; default drag ${pct(drag, 1, true)}`, true),
+      tile('Volatility', pct(st.vol), `annualised from monthly · skew ${num(st.skew, 2)} · excess kurtosis ${num(st.kurt, 1)}`),
+      tile('Sharpe over cash', num(st.sharpe, 2), `Sortino ${num(st.sortino, 2)}`),
+      tile('Expected shortfall 99%', pct(-st.es99, 1, true), `${hz} return, mean of the worst 1% of paths · VaR 95% ${pct(-st.var95, 1, true)}`),
+      tile('Max drawdown, 1 path in 20', pct(-st.mddP95), `95th percentile over ${H} months · median ${pct(-st.mddMed)}`),
+      tile('Margin-call probability', pct(st.pMargin, 1), `over ${H} months · probability of a loss ${pct(st.pLoss, 0)}`),
+      tile('Breakeven realised vol', be === 0 ? 'none' : pct(be, 1), be === 0 ? 'carry covers theta and costs at any vol' : `carry model at ${xL(D.L0)} · input ${num(p.rv, 1)}%, implied ${num(p.iv, 1)}%`),
+      tile('Growth-optimal leverage', sweep ? xL(sweep.best) : '…', sweep ? `maximises E[log NAV] · running ${xL(D.L0)}, PB cap ${xL(sweep.cap)}` : 'computing the leverage sweep'),
+    ].join('');
+  }
+
+  // ---------- attribution ----------
+  const ROWS = [
+    ['vol', 'Vol edge: gamma − theta', '½·Γ·(σR² − σI²)'],
+    ['rerate', 'Re-rating: implied vol MTM', 'vega × Δσ implied'],
+    ['carry', 'Credit carry', 'CS × debt share × (1 − CDS hedge)'],
+    ['spread', 'Spread mark-to-market', '−duration × debt share × ΔCS'],
+    ['defaults', 'Default losses', 'default loss × carry'],
+    ['newIssue', 'New-issue discount', 'discount × allocations'],
+    ['rehedge', 'Rehedging costs', 'k·Γ·σR·√(2/π) ÷ √Δt'],
+    ['bidask', 'CB bid-ask', 'spread × turnover'],
+    ['borrow', 'Stock borrow', 'fee × hedge ratio'],
+    ['cds', 'CDS basis', 'basis × debt share × hedge'],
+    ['rates', 'Rate hedge', 'cost × debt share'],
+    ['idio', 'Idiosyncratic & hedging noise', 'zero mean'],
+    ['financing', 'PB financing spread', 'spread × net debit'],
+    ['delever', 'Forced sales & rebalancing', 'margin calls'],
   ];
-  const results=regimes.map(r=>{
-    const pp={...p,realVol:r.rv/100,implVol:r.iv/100};
-    const sims=[];for(let i=0;i<1500;i++){const{rets}=simPath(pp,12);sims.push(...rets)}
-    const s=stats(sims);return{...r,ret:s.ann,sharpe:s.sharpe,dd:s.mdd};
-  });
-  dc('regime');
-  C.regime=new Chart(document.getElementById('chRegime'),{type:'bar',data:{
-    labels:results.map(r=>r.name),
-    datasets:[
-      {label:'Net Return',data:results.map(r=>r.ret*100),backgroundColor:results.map(r=>r.col),borderWidth:0,borderRadius:4}
-    ]
-  },options:{responsive:true,indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#8b949e',callback:v=>v.toFixed(0)+'%'},grid:{color:'#1a1e28'}},y:{ticks:{color:'#e6edf3',font:{size:11}},grid:{display:false}}}}});
-}
+  function attribution() {
+    const { er, sim } = last, yrs = sim.M / 12;
+    const cf = { ...er.c, vol: er.c.vol, spread: null, idio: null, financing: null, delever: null };
+    return ROWS.map(([k, name, hint]) => {
+      const unl = cf[k] ?? null;
+      const lev = k === 'financing' ? er.fin : unl === null ? null : unl * er.L;
+      return { k, name, hint, unl, lev, mc: sim.acc[k] / yrs };
+    });
+  }
+  function renderAttribution() {
+    const { er, st } = last, rows = attribution();
+    const scale = Math.max(...rows.map(r => Math.abs(r.mc)), 1e-9);
+    const cell = (v, f) => v === null ? '<td class="dash">—</td>' : `<td class="${signCls(v)}">${f(v)}</td>`;
+    const bar = v => { const w = Math.min(55, Math.abs(v) / scale * 55); return `<td class="bars"><div class="dbar"><i class="${v >= 0 ? 'p' : 'n'}" style="width:${w.toFixed(1)}px"></i></div></td>`; };
+    const mcTot = rows.reduce((s, r) => s + r.mc, 0);
+    $('#attr').innerHTML = `<thead><tr><th>Source</th><th>Carry model<br>unlevered, bp</th><th>Carry model<br>on NAV</th><th>Monte Carlo<br>on NAV</th><th class="bars"><span class="vh">Bar</span></th></tr></thead><tbody>${
+      rows.map(r => `<tr><td class="t">${r.name}<small>${r.hint}</small></td>${cell(r.unl, bp)}${cell(r.lev, v => pct(v, 2, true))}${cell(r.mc, v => pct(v, 2, true))}${bar(r.mc)}</tr>`).join('')
+    }<tr class="tot"><td class="t">Total over cash</td><td class="${signCls(er.unlev)}">${bp(er.unlev)}</td><td class="${signCls(er.nav)}">${pct(er.nav, 2, true)}</td><td class="${signCls(mcTot)}">${pct(mcTot, 2, true)}</td><td class="bars"></td></tr></tbody>`;
+    const { D, p } = last, c = er.c;
+    const costs = c.rehedge + c.bidask + c.borrow + c.cds + c.rates;
+    $('#formula').textContent =
+`ER per unit of CB MV = ½·Γ·(σR² − σ̄I²) + vega·(σF − σI)·(1 − e^−κH)/H + CS·d·(1 − hc)·(1 − DL) + new issues − costs
+                     = ${bp(c.vol)} + ${bp(c.rerate)} + ${bp(c.carry + c.defaults)} + ${bp(c.newIssue)} − ${num(-costs * 1e4, 0)} = ${bp(er.unlev)} bp
+ER on NAV            = L·ER − PB spread·max(L·(1 − h) − 1, 0)
+                     = ${num(er.L, 2)} × ${bp(er.unlev)} bp − ${num(p.pb, 0)} bp × ${num(er.debit, 2)} = ${pct(er.nav, 2, true)}
+Γ = ${num(D.G, 3)} · σ̄I = ${pct(er.avgIV)} (implied averaged over ${p.horizon} months of re-rating) · d = ${pct(D.d, 0)} · h = ${pct(D.h, 0)}
+Monte Carlo mean ${pct(st.annMean, 2, true)} vs carry model ${pct(er.nav, 2, true)}: the gap is the expected cost of crises, realised defaults and forced sales.`;
+  }
 
-window.addEventListener('load',()=>{run();runRegimes()});
+  // ---------- book at a glance ----------
+  function renderBook() {
+    const { p, D, er, st } = last;
+    const items = [
+      ['Hedge ratio h', 'short stock per unit of CB MV = δ × parity ÷ price', pct(D.h, 1)],
+      ['Debt share d', 'part of the CB that earns the spread = 1 − h', pct(D.d, 1)],
+      ['Cash gamma Γ', `gamma × parity ÷ price · gamma P&L ${num(0.5 * D.G * D.rv * D.rv / 252 * 1e4, 2)} bp/day at σR`, num(D.G, 3)],
+      ['Theta at implied', 'option decay ½·Γ·σI², per year of CB MV', pct(-0.5 * D.G * D.iv * D.iv, 2)],
+      ['Implied option life', 'vega ÷ (Γ × implied vol): consistency check of the greeks', num(D.optLife, 1) + ' y'],
+      ['Cheapness', 'vega × (fair − implied vol), % of price', pct(D.cheapness, 2, true)],
+      ['Default intensity', `per name p.a. · ${num(D.lambda0 * p.n, 2)} defaults a year expected in the book`, pct(D.lambda0, 2)],
+      ['Spread DV01', 'duration × debt share: loss per 100 bp of widening, unlevered', pct(p.dur * D.d / 100, 2)],
+      ['Net debit', `L·(1 − h) − 1, financed at cash + ${num(p.pb, 0)} bp`, num(er.debit, 2) + ' × NAV'],
+      ['PB maximum leverage', `1 ÷ haircut · ${xL(1 / (p.haircut / 100 * p.hairMult))} at the onset of a severity-1 crisis`, xL(D.Lmax)],
+      ['Simulated crises', `per year, all severities (input ${num(p.pCrisis, 0)}%)`, num(st.crisesPerYear, 2)],
+    ];
+    $('#book').innerHTML = items.map(([t, s, v]) => `<dt>${t}<small>${s}</small></dt><dd>${v}</dd>`).join('');
+  }
+
+  // ---------- tooltip ----------
+  const tip = $('#tip');
+  function showTip(title, rows, cx, cy) {
+    tip.replaceChildren();
+    if (title) { const h = document.createElement('div'); h.className = 'tt-h'; h.textContent = title; tip.appendChild(h); }
+    for (const r of rows) {
+      const line = document.createElement('div'); line.className = 'tt-r';
+      const k = document.createElement('i'); k.className = 'tt-k ' + (r.key || '');
+      const b = document.createElement('b'); b.textContent = r.value;
+      const s = document.createElement('span'); s.textContent = r.label;
+      line.append(k, b, s); tip.appendChild(line);
+    }
+    tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = cx + 14, y = cy + 14;
+    if (x + w > innerWidth - 8) x = cx - w - 14;
+    if (y + h > innerHeight - 8) y = cy - h - 14;
+    tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+  }
+  const hideTip = () => { tip.hidden = true; };
+
+  // ---------- tiny SVG chart kit ----------
+  const NS = 'http://www.w3.org/2000/svg';
+  function S(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+  function T(parent, x, y, text, attrs = {}) { const t = S('text', { x, y, ...attrs }, parent); t.textContent = text; return t; }
+  function niceTicks(lo, hi, n = 5) {
+    if (!(hi > lo)) { const c = Number.isFinite(lo) ? lo : 0; lo = c - 1e-3; hi = c + 1e-3; }
+    const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    const step = (f >= 7.5 ? 10 : f >= 3.5 ? 5 : f >= 1.5 ? 2 : 1) * mag;
+    const out = [], a = Math.floor(lo / step + 1e-9), b = Math.ceil(hi / step - 1e-9);
+    for (let i = a; i <= b; i++) out.push(+(i * step).toPrecision(12));
+    return out;
+  }
+  // One decimal count per axis, from the tick step (5% steps → "5%", 0.5% steps → "0.5%").
+  const pctAxis = ticks => { const st = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) * 100 : 1; const d = Math.max(0, Math.ceil(-Math.log10(st) - 1e-9)); return v => pct(v, d); };
+  function frame(host, o) {
+    host.replaceChildren();
+    const W = Math.max(260, Math.floor(host.clientWidth || 560)), H = o.height || 250;
+    const svg = S('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: 'viz', role: 'img', 'aria-label': o.aria || '' }, host);
+    const ml = o.ml ?? 52, mr = o.mr ?? 14, mt = o.mt ?? 14, mb = o.mb ?? 30;
+    return { svg, W, H, ml, mr, mt, mb, iw: W - ml - mr, ih: H - mt - mb };
+  }
+
+  /** Line chart with optional bands, reference lines, points, end labels, crosshair and keyboard tooltip. */
+  function lineChart(host, cfg) {
+    const f = frame(host, cfg), g = f.svg, xs = cfg.x, n = xs.length;
+    let lo = Infinity, hi = -Infinity;
+    const scan = a => { for (const v of a) if (Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } };
+    cfg.series.forEach(s => scan(s.values)); (cfg.bands || []).forEach(b => { scan(b.lo); scan(b.hi); });
+    lo = Math.min(lo, 0); hi = Math.max(hi, 0);
+    const yt = niceTicks(lo, hi, 5), y0 = yt[0], y1 = yt[yt.length - 1], yFmt = cfg.yFmt || pctAxis(yt);
+    const x0 = xs[0], x1 = xs[n - 1];
+    const X = v => f.ml + (v - x0) / ((x1 - x0) || 1) * f.iw;
+    const Y = v => f.mt + (y1 - v) / ((y1 - y0) || 1) * f.ih;
+    for (const t of yt) { S('line', { x1: f.ml, x2: f.ml + f.iw, y1: Y(t), y2: Y(t), class: t === 0 ? 'axis' : 'grid' }, g); T(g, f.ml - 6, Y(t) + 4, yFmt(t), { 'text-anchor': 'end' }); }
+    const xt = cfg.xTicks ? cfg.xTicks(f.iw) : niceTicks(x0, x1, Math.max(3, Math.min(8, Math.floor(f.iw / 70))));
+    for (const t of xt) if (t >= x0 - 1e-9 && t <= x1 + 1e-9) T(g, X(t), f.H - f.mb + 17, cfg.xFmt(t), { 'text-anchor': 'middle' });
+    if (cfg.xTitle) T(g, f.ml + f.iw, f.H - 1, cfg.xTitle, { 'text-anchor': 'end' });
+    for (const b of cfg.bands || []) {
+      let d = '';
+      for (let i = 0; i < n; i++) d += (i ? 'L' : 'M') + X(xs[i]).toFixed(1) + ',' + Y(b.hi[i]).toFixed(1);
+      for (let i = n - 1; i >= 0; i--) d += 'L' + X(xs[i]).toFixed(1) + ',' + Y(b.lo[i]).toFixed(1);
+      S('path', { d: d + 'Z', class: b.cls }, g);
+    }
+    for (const v of cfg.vlines || []) {
+      if (!(v.x >= x0 && v.x <= x1)) continue;
+      S('line', { x1: X(v.x), x2: X(v.x), y1: f.mt, y2: f.mt + f.ih, class: 'ref' }, g);
+      // label on the side where it fits inside the plot (≈ 6.7 px per character at 11 px mono), else its short form, else none
+      const side = lab => { const w = lab.length * 6.7, x = X(v.x); return x + 4 + w <= f.ml + f.iw ? 'start' : x - 4 - w >= f.ml ? 'end' : null; };
+      let lab = v.label, anchor = side(lab);
+      if (!anchor && v.short) { lab = v.short; anchor = side(lab); }
+      const ly = cfg.vlineLabels === 'bottom' ? f.mt + f.ih - 6 - (v.dy || 0) : f.mt + 10 + (v.dy || 0);
+      if (anchor) T(g, X(v.x) + (anchor === 'end' ? -4 : 4), ly, lab, { class: 'lbl', 'text-anchor': anchor });
+    }
+    for (const s of cfg.series) {
+      let d = '', pen = false;
+      s.values.forEach((v, i) => { if (!Number.isFinite(v)) { pen = false; return; } d += (pen ? 'L' : 'M') + X(xs[i]).toFixed(1) + ',' + Y(v).toFixed(1); pen = true; });
+      S('path', { d, class: 'ln ' + s.cls }, g);
+    }
+    for (const p of cfg.points || []) {
+      if (!(p.x >= x0 && p.x <= x1) || !Number.isFinite(p.y)) continue;
+      S('circle', { cx: X(p.x), cy: Y(p.y), r: 4.5, class: 'dot ' + p.cls }, g);
+      if (p.label) T(g, X(p.x) + 7, Y(p.y) - 8, p.label, { class: 'lbl' });
+    }
+    if (cfg.endLabels) {                    // direct labels at the line ends; a label that would collide is left to the legend
+      const ends = cfg.series.map(s => ({ s, y: Y(s.values[n - 1]) })).filter(e => Number.isFinite(e.y)).sort((a, b) => a.y - b.y);
+      let lastY = -Infinity;
+      for (const e of ends) if (e.y - lastY >= 13) { T(g, f.ml + f.iw + 6, e.y + 4, e.s.short, { class: 'lbl' }); lastY = e.y; }
+    }
+    const cross = S('line', { y1: f.mt, y2: f.mt + f.ih, class: 'cross', visibility: 'hidden' }, g);
+    const hit = S('rect', { x: f.ml, y: f.mt, width: f.iw, height: f.ih, class: 'hit' }, g);
+    let cur = -1;
+    const show = (i, cx, cy) => { cur = i; const px = X(xs[i]); cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible'); showTip(cfg.tipTitle(i), cfg.tipRows(i), cx, cy); };
+    const off = () => { cross.setAttribute('visibility', 'hidden'); hideTip(); };
+    hit.addEventListener('pointermove', e => {
+      const px = e.clientX - g.getBoundingClientRect().left;
+      let bi = 0, bd = Infinity;
+      for (let i = 0; i < n; i++) { const dd = Math.abs(X(xs[i]) - px); if (dd < bd) { bd = dd; bi = i; } }
+      show(bi, e.clientX, e.clientY);
+    });
+    hit.addEventListener('pointerleave', off);
+    g.setAttribute('tabindex', '0');
+    g.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const i = cur < 0 ? 0 : Math.max(0, Math.min(n - 1, cur + (e.key === 'ArrowRight' ? 1 : -1)));
+      const r = g.getBoundingClientRect(); show(i, r.left + X(xs[i]), r.top + f.mt + 20);
+    });
+    g.addEventListener('blur', off);
+  }
+
+  /** Histogram of shares with per-bar hover and reference markers. */
+  function histChart(host, cfg) {
+    const f = frame(host, cfg), g = f.svg, { edges, counts, total } = cfg.hist, nb = counts.length;
+    const x0 = edges[0], x1 = edges[nb];
+    const yt = niceTicks(0, Math.max(...counts) / total, 4), y1 = yt[yt.length - 1], yFmt = pctAxis(yt);
+    const X = v => f.ml + (v - x0) / ((x1 - x0) || 1) * f.iw;
+    const Y = v => f.mt + (y1 - v) / (y1 || 1) * f.ih;
+    for (const t of yt) { S('line', { x1: f.ml, x2: f.ml + f.iw, y1: Y(t), y2: Y(t), class: t === 0 ? 'axis' : 'grid' }, g); T(g, f.ml - 6, Y(t) + 4, yFmt(t), { 'text-anchor': 'end' }); }
+    const xt = niceTicks(x0, x1, Math.max(3, Math.min(8, Math.floor(f.iw / 70)))), xFmt = pctAxis(xt);
+    for (const t of xt) if (t >= x0 - 1e-12 && t <= x1 + 1e-12) T(g, X(t), f.H - f.mb + 17, xFmt(t), { 'text-anchor': 'middle' });
+    const base = f.mt + f.ih;
+    for (let i = 0; i < nb; i++) {
+      const a = X(edges[i]) + 1, w = Math.max(1, X(edges[i + 1]) - X(edges[i]) - 2), y = Y(counts[i] / total), r = Math.min(4, w / 2, base - y);
+      const neg = edges[i + 1] <= 1e-12;
+      let bar = null;
+      if (counts[i] > 0) bar = S('path', { d: `M${a},${base}V${y + r}Q${a},${y} ${a + r},${y}H${a + w - r}Q${a + w},${y} ${a + w},${y + r}V${base}Z`, class: 'bar' + (neg ? ' neg' : '') }, g);
+      const hit = S('rect', { x: X(edges[i]), y: f.mt, width: Math.max(2, X(edges[i + 1]) - X(edges[i])), height: f.ih, class: 'hit' }, g);
+      hit.addEventListener('pointermove', e => { if (bar) bar.classList.add('on'); showTip(`${cfg.xFmt(edges[i])} to ${cfg.xFmt(edges[i + 1])}`, [{ value: pct(counts[i] / total, 1), label: 'of paths', key: neg ? 'kneg' : 'k1' }], e.clientX, e.clientY); });
+      hit.addEventListener('pointerleave', () => { if (bar) bar.classList.remove('on'); hideTip(); });
+    }
+    (cfg.markers || []).forEach((m, j) => {
+      if (!(m.x >= x0 && m.x <= x1)) return;
+      S('line', { x1: X(m.x), x2: X(m.x), y1: f.mt, y2: base, class: 'ref' }, g);
+      const right = X(m.x) > f.ml + f.iw * 0.7;
+      T(g, X(m.x) + (right ? -4 : 4), f.mt + 10 + j * 13, m.label, { class: 'lbl', 'text-anchor': right ? 'end' : 'start' });
+    });
+  }
+
+  /** Horizontal range plot: one row per category, line from lo to hi, dot at mid. */
+  function rangeChart(host, rows, cfg) {
+    const rowH = 30, w0 = Math.max(260, host.clientWidth || 560);
+    const f = frame(host, { ...cfg, height: rows.length * rowH + 40, ml: Math.min(180, Math.round(w0 * 0.38)), mt: 6, mb: 30 }), g = f.svg;
+    let lo = 0, hi = 0; rows.forEach(r => { lo = Math.min(lo, r.lo); hi = Math.max(hi, r.hi); });
+    const xt = niceTicks(lo, hi, Math.max(3, Math.min(8, Math.floor(f.iw / 70)))), x0 = xt[0], x1 = xt[xt.length - 1], xFmt = pctAxis(xt);
+    const X = v => f.ml + (v - x0) / ((x1 - x0) || 1) * f.iw;
+    for (const t of xt) { S('line', { x1: X(t), x2: X(t), y1: f.mt, y2: f.mt + f.ih, class: t === 0 ? 'axis' : 'grid' }, g); T(g, X(t), f.H - f.mb + 17, xFmt(t), { 'text-anchor': 'middle' }); }
+    rows.forEach((r, i) => {
+      const y = f.mt + i * rowH + rowH / 2;
+      T(g, f.ml - 10, y + 4, r.label, { 'text-anchor': 'end', class: 'cat' });
+      S('line', { x1: X(r.lo), x2: X(r.hi), y1: y, y2: y, class: 'rng' }, g);
+      S('circle', { cx: X(r.mid), cy: y, r: 5, class: 'dot k1' }, g);
+      const hit = S('rect', { x: 0, y: y - rowH / 2, width: f.W, height: rowH, class: 'hit' }, g);
+      hit.addEventListener('pointermove', e => showTip(r.label, cfg.tipRows(r), e.clientX, e.clientY));
+      hit.addEventListener('pointerleave', hideTip);
+    });
+  }
+
+  function table(host, head, rows) {
+    host.innerHTML = `<table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => i === 0 ? `<td class="t">${c}</td>` : `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  }
+
+  // ---------- charts ----------
+  const mLabel = m => m === 0 ? 'Start' : `Month ${m}`;
+  function renderFan() {
+    const { fan, sim } = last, M = sim.M, xs = Array.from({ length: M + 1 }, (_, i) => i);
+    const [b5, b25, b50, b75, b95] = fan.bands;
+    lineChart($('#chFan'), {
+      aria: `Simulated NAV over cash: median ${pct(b50[M], 1)} after ${M} months, 5th percentile ${pct(b5[M], 1)}, 95th percentile ${pct(b95[M], 1)}.`,
+      x: xs, xFmt: v => 'M' + v, xTicks: iw => niceTicks(0, M, Math.max(2, Math.min(M, Math.floor(iw / 55)))).filter(t => Number.isInteger(t)),
+      xTitle: 'months',
+      bands: [{ lo: b5, hi: b95, cls: 'band1' }, { lo: b25, hi: b75, cls: 'band2' }],
+      series: [{ values: b50, cls: 'k1', short: 'median' }],
+      tipTitle: mLabel,
+      tipRows: i => [
+        { value: pct(b95[i], 1, true), label: '95th pct' }, { value: pct(b75[i], 1, true), label: '75th pct' },
+        { value: pct(b50[i], 1, true), label: 'median', key: 'k1' }, { value: pct(b25[i], 1, true), label: '25th pct' },
+        { value: pct(b5[i], 1, true), label: '5th pct' }, { value: pct(fan.mean[i], 1, true), label: 'mean' },
+      ],
+    });
+    table($('#tFan'), ['Month', '5th', '25th', 'Median', '75th', '95th', 'Mean'], xs.map(i => [mLabel(i), ...[b5, b25, b50, b75, b95, fan.mean].map(a => pct(a[i], 2, true))]));
+  }
+
+  function renderHist() {
+    const { hist, st, p } = last;
+    histChart($('#chHist'), {
+      aria: `Distribution of the ${p.horizon}-month return over cash: mean ${pct(st.mean, 1)}, 5th percentile ${pct(st.p5, 1)}, expected shortfall 99% ${pct(-st.es99, 1)}.`,
+      hist, xFmt: v => pct(v, 1, true),
+      markers: [{ x: st.mean, label: `mean ${pct(st.mean, 1, true)}` }, { x: -st.var95, label: `VaR 95% ${pct(-st.var95, 1, true)}` }, { x: -st.es99, label: `ES 99% ${pct(-st.es99, 1, true)}` }],
+    });
+    $('#histNote').textContent = `Share of paths by ${p.horizon}-month return over cash. Red bins are losing paths; the extreme 0.2% at each end is folded into the end bins.`;
+    const { edges, counts, total } = hist;
+    table($('#tHist'), ['Return from', 'to', 'Share of paths'], counts.map((c, i) => [pct(edges[i], 2, true), pct(edges[i + 1], 2, true), pct(c / total, 2)]));
+  }
+
+  function renderLeverage() {
+    const { sweep, D } = last, rows = sweep.rows, xs = rows.map(r => r.L);
+    const vlines = [{ x: D.L0, label: `running ${xL(D.L0)}`, short: 'run' }];
+    if (Math.abs(sweep.best - D.L0) > 1e-9) vlines.push({ x: sweep.best, label: `growth-optimal ${xL(sweep.best)}`, short: 'opt.', dy: 13 });
+    lineChart($('#chLev'), {
+      aria: `Horizon return by leverage. Growth-optimal leverage ${xL(sweep.best)}.`,
+      x: xs, xFmt: v => num(v, v % 1 ? 1 : 0) + '×', xTitle: 'leverage', mr: 76, endLabels: true, vlineLabels: 'bottom',
+      series: [
+        { values: rows.map(r => r.mean), cls: 'k1', short: 'mean' },
+        { values: rows.map(r => r.median), cls: 'k2', short: 'median' },
+        { values: rows.map(r => -r.es99), cls: 'k3', short: 'ES 99%' },
+      ],
+      vlines,
+      tipTitle: i => `Leverage ${xL(xs[i])}`,
+      tipRows: i => [
+        { value: pct(rows[i].mean, 1, true), label: 'mean', key: 'k1' }, { value: pct(rows[i].median, 1, true), label: 'median', key: 'k2' },
+        { value: pct(-rows[i].es99, 1, true), label: 'ES 99%', key: 'k3' }, { value: pct(rows[i].pMargin, 1), label: 'margin-call probability' },
+        { value: pct(-rows[i].mddP95, 1), label: 'max drawdown, 1 in 20' },
+      ],
+    });
+    table($('#tLev'), ['Leverage', 'Mean', 'Median', 'Vol', 'Sharpe', 'VaR 95%', 'ES 99%', 'Max DD 1/20', 'P(margin call)', 'E[log NAV]'],
+      rows.map(r => [xL(r.L) + (Math.abs(r.L - sweep.best) < 1e-9 ? ' ★' : ''), pct(r.mean, 1, true), pct(r.median, 1, true), pct(r.vol, 1), num(r.sharpe, 2), pct(-r.var95, 1, true), pct(-r.es99, 1, true), pct(-r.mddP95, 1), pct(r.pMargin, 1), num(r.elog * 100, 2)]));
+  }
+
+  function renderBreakeven() {
+    const { p, D } = last, L = D.L0;
+    const ivs = [p.iv - 3, p.iv, p.iv + 3].filter(v => v >= 1);
+    const cls = ['k2', 'k1', 'k3'].slice(3 - ivs.length);
+    const lo = Math.max(1, Math.floor(Math.min(p.rv, p.iv) - 15)), hi = Math.ceil(Math.max(p.rv, p.iv) + 20);
+    const xs = []; for (let v = lo; v <= hi + 1e-9; v += 0.5) xs.push(v);
+    const series = ivs.map((iv, j) => {
+      const q = { ...p, iv };
+      return { iv, cls: cls[j], short: `IV ${num(iv, 1)}`, values: xs.map(rv => { const qq = { ...q, rv }; return E.expectedReturn(qq, E.derive(qq), L).nav; }), be: E.breakevenVol(q, E.derive(q), L) };
+    });
+    $('#lgBe').innerHTML = series.map(s => `<span><i class="${s.cls}"></i>implied ${num(s.iv, 1)}%${s.iv === p.iv ? ' (input)' : ''}</span>`).join('');
+    lineChart($('#chBe'), {
+      aria: `Carry-model return on NAV against realised vol; breakeven ${pct(last.be, 1)} at the input implied vol.`,
+      x: xs, xFmt: v => num(v, 0) + '%', xTitle: 'realised vol', mr: 64, endLabels: true,
+      series, vlines: [{ x: p.rv, label: `input ${num(p.rv, 1)}%` }],
+      points: series.filter(s => s.be > 0).map(s => ({ x: s.be * 100, y: 0, cls: s.cls })),
+      tipTitle: i => `Realised vol ${num(xs[i], 1)}%`,
+      tipRows: i => series.map(s => ({ value: pct(s.values[i], 1, true), label: `implied ${num(s.iv, 1)}%`, key: s.cls })),
+    });
+    table($('#tBe'), ['Realised vol', ...series.map(s => `IV ${num(s.iv, 1)}%`)],
+      xs.filter(v => v % 2 === 0).map(v => [num(v, 0) + '%', ...series.map(s => pct(s.values[xs.indexOf(v)], 2, true))])
+        .concat([['Breakeven', ...series.map(s => s.be > 0 ? pct(s.be, 1) : 'none')]]));
+  }
+
+  function renderScenarios() {
+    const { scen, p } = last;
+    rangeChart($('#chSc'), scen.map(s => ({ label: s.name, lo: s.p5, hi: s.p95, mid: s.mean, s })), {
+      aria: 'Horizon return over cash by scenario: mean and 5th to 95th percentile.',
+      tipRows: r => [
+        { value: pct(r.s.mean, 1, true), label: 'mean', key: 'k1' }, { value: pct(r.s.p5, 1, true) + ' to ' + pct(r.s.p95, 1, true), label: '5th–95th pct' },
+        { value: pct(-r.s.es99, 1, true), label: 'ES 99%' }, { value: pct(r.s.pMargin, 1), label: 'margin-call probability' },
+      ],
+    });
+    table($('#tSc'), ['Scenario', 'Assumption', 'Mean', '5th pct', 'Median', '95th pct', 'ES 99%', 'P(margin call)'],
+      scen.map(s => [s.name, `<span class="note">${s.note}</span>`, pct(s.mean, 1, true), pct(s.p5, 1, true), pct(s.median, 1, true), pct(s.p95, 1, true), pct(-s.es99, 1, true), pct(s.pMargin, 1)]));
+    $('#tSc').querySelectorAll('td:nth-child(2), th:nth-child(2)').forEach(c => c.classList.add('txt'));
+  }
+
+  function renderHeat() {
+    const { p, D } = last;
+    const rvs = [-12, -8, -4, 0, 4, 8, 12].map(d => p.rv + d).filter(v => v >= 1);
+    const levs = [...new Set([1, 1.5, 2, 3, 4, 5, 6, +D.L0.toFixed(2)])].sort((a, b) => a - b);
+    const cap = E.K.BUFFER * D.Lmax;
+    const vals = rvs.map(rv => { const q = { ...p, rv }, Dq = E.derive(q); return levs.map(L => E.expectedReturn(q, Dq, L).nav); });
+    const mx = Math.max(...vals.flat().map(Math.abs), 1e-9);
+    const bg = v => `background:color-mix(in srgb,var(${v >= 0 ? '--s1' : '--neg'}) ${Math.round(6 + 34 * Math.min(1, Math.abs(v) / mx))}%,transparent)`;
+    $('#tHeat').innerHTML = `<table class="heat"><thead><tr><th>Realised vol ↓ · leverage →</th>${levs.map(L => `<th>${xL(L)}</th>`).join('')}</tr></thead><tbody>${
+      rvs.map((rv, i) => `<tr><td class="t">${num(rv, 1)}%${rv === p.rv ? ' (input)' : ''}</td>${levs.map((L, j) => {
+        const v = vals[i][j], cur = rv === p.rv && Math.abs(L - D.L0) < 1e-9, over = L > cap + 1e-9;
+        return `<td class="${cur ? 'cur' : ''}${over ? ' over' : ''}" style="${bg(v)}"${over ? ' title="Above 90% of the PB maximum leverage"' : ''}>${pct(v, 1, true)}</td>`;
+      }).join('')}</tr>`).join('')
+    }</tbody></table>`;
+  }
+
+  function renderDesk() {
+    const { p, D, er } = last, dv = E.deskView(p, D, er);
+    $('#tDesk').innerHTML = `<table><thead><tr><th>Line</th><th>% p.a. of CB MV</th></tr></thead><tbody>${
+      dv.rows.map(([name, hint, v]) => `<tr><td class="t">${name}${hint ? `<small>${hint}</small>` : ''}</td><td class="${signCls(v)}">${pct(v, 2, true)}</td></tr>`).join('')
+    }<tr class="tot"><td class="t">Total<small>${Math.abs(dv.gap) < 1e-10 ? 'equals the economic view' : 'gap ' + bp(dv.gap) + ' bp'}</small></td><td class="${signCls(dv.total)}">${pct(dv.total, 2, true)}</td></tr></tbody></table>`;
+  }
+
+  // ---------- CSV ----------
+  function csv() {
+    if (!last) return;
+    const { p, er, st, sweep, scen } = last, out = [];
+    const q = v => typeof v === 'number' ? (Number.isFinite(v) ? +v.toPrecision(8) : '') : `"${String(v).replace(/"/g, '""')}"`;
+    const row = (...a) => out.push(a.map(q).join(','));
+    row('section', 'item', 'value'); KEYS.forEach(k => row('input', k, p[k]));
+    [['expected return p.a. (MC)', st.annMean], ['carry model p.a.', er.nav], ['volatility', st.vol], ['sharpe', st.sharpe], ['sortino', st.sortino], ['VaR 95% (horizon)', st.var95], ['ES 99% (horizon)', st.es99], ['max DD p95', st.mddP95], ['max DD median', st.mddMed], ['P(margin call)', st.pMargin], ['P(loss)', st.pLoss], ['breakeven realised vol', last.be]].forEach(([k, v]) => row('stat', k, v));
+    row(''); row('attribution', 'carry model unlevered', 'carry model on NAV', 'monte carlo on NAV');
+    attribution().forEach(r => row(r.name, r.unl ?? '', r.lev ?? '', r.mc));
+    if (sweep) { row(''); row('leverage', 'mean', 'median', 'vol', 'sharpe', 'VaR95', 'ES99', 'maxDD p95', 'P(margin call)', 'E[log NAV]'); sweep.rows.forEach(r => row(r.L, r.mean, r.median, r.vol, r.sharpe, r.var95, r.es99, r.mddP95, r.pMargin, r.elog)); }
+    if (scen) { row(''); row('scenario', 'mean', 'p5', 'median', 'p95', 'ES99', 'P(margin call)'); scen.forEach(s => row(s.name, s.mean, s.p5, s.median, s.p95, s.es99, s.pMargin)); }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out.join('\n')], { type: 'text/csv' }));
+    a.download = 'cb_arb_model.csv'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // ---------- theme & toolbar ----------
+  const THEMES = ['auto', 'light', 'dark'];
+  function applyTheme(t) {
+    if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+    $('#btnTheme').textContent = 'Theme: ' + t;
+    try { localStorage.setItem('cbArbTheme', t); } catch (e) { /* private mode */ }
+  }
+  function initToolbar() {
+    let t = 'auto';
+    try { t = localStorage.getItem('cbArbTheme') || 'auto'; } catch (e) { /* ignore */ }
+    applyTheme(THEMES.includes(t) ? t : 'auto');
+    $('#btnTheme').addEventListener('click', () => { const cur = document.documentElement.dataset.theme || 'auto'; applyTheme(THEMES[(THEMES.indexOf(cur) + 1) % 3]); });
+    $('#btnLink').addEventListener('click', async () => {
+      const b = $('#btnLink');
+      try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link copied'; } catch (e) { b.textContent = 'Copy failed'; }
+      setTimeout(() => { b.textContent = 'Copy link'; }, 1600);
+    });
+    $('#btnCsv').addEventListener('click', csv);
+    $('#btnReset').addEventListener('click', () => { writeInputs(E.DEFAULTS); schedule(0); });
+  }
+
+  // ---------- boot ----------
+  buildForm(); initToolbar();
+  writeInputs(E.clean({ ...E.DEFAULTS, ...readHash() }));
+  window.addEventListener('hashchange', () => { writeInputs(E.clean({ ...E.DEFAULTS, ...readHash() })); schedule(0); });
+  let lastW = 0;
+  new ResizeObserver(entries => {
+    const w = Math.round(entries[0].contentRect.width);
+    if (!last || Math.abs(w - lastW) < 8) return;
+    lastW = w; clearTimeout(window.__rz); window.__rz = setTimeout(renderAll, 120);
+  }).observe($('#out'));
+  run();
+})();
 </script>
 </body>
 </html>
